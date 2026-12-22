@@ -110,6 +110,8 @@ export class SubmissionController {
           url: 'https://www.discogs.com/submission/release/create',
           data: formData,
           responseType: 'json',
+          // The Discogs login session is unpartitioned; a store partition hides it and causes a 404.
+          cookiePartition: undefined,
         }));
 
       if (!jsonData?.id) {
@@ -144,6 +146,7 @@ export class SubmissionController {
               method: 'POST',
               url: `https://www.discogs.com/release/${releaseId}/images/upload`,
               data: imageFormData,
+              cookiePartition: undefined,
             });
           });
         }

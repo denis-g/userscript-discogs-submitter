@@ -72,6 +72,14 @@ describe('networkRequest', () => {
     expect(mock.mock.calls[0][0].cookiePartition.topLevelSite).toBe('https://example.com');
   });
 
+  it('omits the cookie partition when the caller opts out', async () => {
+    const mock = stubGmRequest(config => config.onload({ status: 200, responseText: '' }));
+
+    await networkRequest({ url: 'https://store.example/album', cookiePartition: undefined });
+
+    expect(mock.mock.calls[0][0]).not.toHaveProperty('cookiePartition');
+  });
+
   it('lets the caller override defaults (e.g. method) via options', async () => {
     const mock = stubGmRequest(config => config.onload({ status: 200, responseText: '' }));
 

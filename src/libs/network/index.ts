@@ -2,6 +2,9 @@
  * Wrapper for `GM_xmlhttpRequest` that provides a Promise-based API for cross-origin network fetching.
  * Includes built-in configurable retries and timeout handling.
  *
+ * Cookies are partitioned by the current top-level site by default. Pass `cookiePartition: undefined`
+ * for requests that rely on the user's regular (unpartitioned) session on the target site.
+ *
  * @template T - The expected response data type.
  * @param options - The native Tampermonkey request configuration object.
  * @param retries - Number of automatic retry attempts before failing (default: 2).
@@ -58,6 +61,11 @@ export function networkRequest<T = unknown>(options: Tampermonkey.Request, retri
         },
         ontimeout: () => reject(new Error('Request timed out')),
       };
+
+      if (!config.cookiePartition) {
+        // Drop the key entirely so the userscript manager never sees an explicit `undefined`.
+        delete config.cookiePartition;
+      }
 
       GM_xmlhttpRequest(config);
     }).catch((error) => {
