@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.3.11
+// @version      3.3.12
 // @author       Denis G. <https://github.com/denis-g>
 // @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.
 // @license      MIT
@@ -363,7 +363,7 @@
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.3.11",
+        VERSION: info?.script?.version || "3.3.12",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -727,6 +727,7 @@
                 },
                 ontimeout: () => reject(new Error("Request timed out"))
             };
+            if (!config.cookiePartition) delete config.cookiePartition;
             GM_xmlhttpRequest(config);
         }).catch((error) => {
             if (currentTry < retries) {
@@ -2670,7 +2671,8 @@
                     method: "POST",
                     url: "https://www.discogs.com/submission/release/create",
                     data: formData,
-                    responseType: "json"
+                    responseType: "json",
+                    cookiePartition: void 0
                 }));
                 if (!jsonData?.id) throw new Error("Response missing release ID");
                 releaseId = jsonData.id;
@@ -2691,7 +2693,8 @@
                         await networkRequest({
                             method: "POST",
                             url: `https://www.discogs.com/release/${releaseId}/images/upload`,
-                            data: imageFormData
+                            data: imageFormData,
+                            cookiePartition: void 0
                         });
                     });
                 } catch (imageError) {
