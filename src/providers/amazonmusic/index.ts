@@ -1,5 +1,5 @@
 import type { ArtistCredit, ReleaseData, StoreAdapter, TrackData } from '@/types';
-import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
+import { creditListedRemixers, normalizeArtists, normalizeMainArtists, removeReleaseGuests } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
 import { normalizeTitle } from '@/domain/normalizers/titles';
@@ -7,14 +7,18 @@ import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
 
 /**
- * Removes the copyright signs and years in front of the label name (`℗ 2023 © 2023 Label Name`).
- * The name itself may start with a digit.
+ * Takes the label name out of the copyright line: without the signs and years in front
+ * (`℗ 2023 © 2023 Label Name`), the second notice and the license behind it. The name itself may
+ * start with a digit.
  *
  * @param copyright - The copyright line of the album.
  * @returns The label name, or null when the page has no such line.
  */
 function stripCopyright(copyright: string | null): string | null {
-  return copyright?.replace(/^(?:[℗©\s]+(?:\d{4}\b[\s:]*)?)+/, '').trim() ?? null;
+  return copyright
+    ?.replace(/^(?:[℗©\s]+(?:\d{4}\b[\s:]*)?)+/, '')
+    .replace(/[℗©].*|,?\s+under\s+(?:an?\s+)?(?:exclusive\s+)?licen[cs]e\b.*/is, '')
+    .trim() ?? null;
 }
 
 /**
@@ -136,6 +140,9 @@ export const amazonmusic: StoreAdapter = {
       throw new Error('No album found on the page. Wait until it is loaded and try again.');
     }
 
-    return release;
+    // The store lists the remixers among the artists
+    const tracks = release.tracks.map(track => ({ ...track, artists: creditListedRemixers(track.artists, track.title, track.extraartists) }));
+
+    return { ...release, tracks, artists: removeReleaseGuests(release.artists, tracks) };
   },
 };

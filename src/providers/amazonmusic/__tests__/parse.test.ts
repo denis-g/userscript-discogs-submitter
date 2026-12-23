@@ -59,6 +59,23 @@ describe('amazonmusic provider', () => {
     ]);
   });
 
+  it('credits the remixers the store lists among the artists', async () => {
+    document.body.innerHTML = `
+      <h3 data-testid="PageHeaderMetadata_Headline">Album Title (Artist Two's Rework)</h3>
+      <div data-testid="PageHeaderMetadata_Primary">Artist One &amp; Artist Two</div>
+      ${createTrackRow(1, 'Track (Artist Two Rework Instrumental)', '3:26')}
+      ${createTrackRow(2, 'Track (A&amp;B Club Night Remix)', '3:26', 'Artist One, Artist Three &amp; A&amp;B')}
+    `;
+
+    const { artists, tracks } = await amazonmusic.parse();
+
+    expect(artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    expect(tracks.map(track => [track.artists.map(({ name }) => name), track.extraartists])).toEqual([
+      [['Artist One'], [{ name: 'Artist Two', role: 'Remix' }]],
+      [['Artist One', 'Artist Three'], [{ name: 'A&b', role: 'Remix' }]],
+    ]);
+  });
+
   it.each([
     ['nothing is rendered yet', ''],
     ['the previous layout is a placeholder', '<div id="main_content"><music-detail-header></music-detail-header></div>'],
@@ -73,7 +90,9 @@ describe('amazonmusic provider', () => {
     ['℗ 2023 © 2023 4AD Ltd', '4AD Ltd'],
     ['℗© 2024: 3 Beat Productions', '3 Beat Productions'],
     ['℗ 2023 © 2023 1605', '1605'],
-  ])('keeps the digits a label name starts with: %s', async (copyright, label) => {
+    ['℗© 100% Records under exclusive license from Other Records', '100% Records'],
+    ['℗ 2026 Label LLC. © 2026 Label LLC., under exclusive license to Other Records, a division of Group, Inc.', 'Label LLC.'],
+  ])('takes the label name alone out of the copyright line: %s', async (copyright, label) => {
     document.body.innerHTML = `
       <h3 data-testid="PageHeaderMetadata_Headline">Album Title</h3>
       ${createTrackRow(1, 'Track Title', '3:26')}
