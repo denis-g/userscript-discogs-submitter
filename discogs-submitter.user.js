@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.3.14
+// @version      3.3.15
 // @author       Denis G. <https://github.com/denis-g>
 // @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.
 // @license      MIT
@@ -363,7 +363,7 @@
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.3.14",
+        VERSION: info?.script?.version || "3.3.15",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -852,46 +852,84 @@
             };
         }
     };
+    function stripCopyright(copyright) {
+        return copyright?.replace(/^(?:[℗©\s]+(?:\d{4}\b[\s:]*)?)+/, "").trim() ?? null;
+    }
+    function parseCurrentLayout() {
+        const albumThumb = getTextFromTag("[data-testid=\"Tile_ImageBackground\"] img", null, "src");
+        const albumExtraArtists = [];
+        const albumArtists = normalizeMainArtists(getTextFromTag("[data-testid=\"PageHeaderMetadata_Primary\"]"), albumExtraArtists);
+        const albumTitle = normalizeTitle(getTextFromTag("[data-testid=\"PageHeaderMetadata_Headline\"]"), albumExtraArtists);
+        const copyright = Array.from(document.querySelectorAll("div")).find((element) => element.children.length === 0 && /^\s*[℗©]/.test(element.textContent));
+        const albumTracks = Array.from(document.querySelectorAll("[data-testid=\"ListItem,album-descriptive-row-item\"]")).map((track, index) => {
+            const trackExtraArtists = [];
+            const trackArtistNames = getManyTextFromTags("a[href*=\"/artists/\"]", track);
+            const trackArtists = normalizeArtists(trackArtistNames.length > 0 ? trackArtistNames : albumArtists.map((artist) => artist.name), trackExtraArtists);
+            const trackTitle = normalizeTitle(track.getAttribute("aria-label"), trackExtraArtists);
+            const trackDuration = Array.from(track.querySelectorAll("[aria-label]"), (element) => element.getAttribute("aria-label") || "").findLast((label) => /^\d+(?::\d{2})+$/.test(label));
+            return {
+                pos: `${index + 1}`,
+                extraartists: trackExtraArtists,
+                artists: trackArtists,
+                title: trackTitle,
+                duration: normalizeDuration(trackDuration)
+            };
+        });
+        return {
+            thumb: albumThumb,
+            cover: albumThumb?.replace(/\._[^/]*_(?=\.\w+$)/, "") ?? null,
+            extraartists: albumExtraArtists,
+            artists: albumArtists,
+            title: albumTitle,
+            label: stripCopyright(copyright?.textContent ?? null),
+            released: normalizeReleaseDate(getTextFromTag("[data-testid=\"PageHeaderMetadata_TertiaryBox_ReleaseDate\"]")),
+            tracks: albumTracks
+        };
+    }
+    function parsePreviousLayout() {
+        const albumCover = getTextFromTag("#main_content music-detail-header", null, "image-src");
+        const albumExtraArtists = [];
+        const albumArtists = normalizeMainArtists(getTextFromTag("#main_content music-detail-header", null, "primary-text"), albumExtraArtists);
+        const albumTitle = normalizeTitle(getTextFromTag("#main_content music-detail-header", null, "headline"), albumExtraArtists);
+        const albumLabel = stripCopyright(getTextFromTag("#main_content .music-tertiary-text"));
+        let albumTracks = [];
+        let albumReleased = getTextFromTag("#main_content music-detail-header", null, "tertiary-text");
+        if (albumReleased) {
+            const dateParts = albumReleased.split("•");
+            albumReleased = normalizeReleaseDate(dateParts[dateParts.length - 1].trim());
+        }
+        const tracklistContainer = document.querySelector("#main_content music-container");
+        const tracklistRows = (tracklistContainer?.shadowRoot ?? tracklistContainer)?.querySelectorAll("music-text-row") || [];
+        if (tracklistRows.length) {albumTracks = Array.from(tracklistRows).map((track, index) => {
+            const trackPosition = `${index + 1}`;
+            const trackExtraArtists = [];
+            return {
+                pos: trackPosition,
+                extraartists: trackExtraArtists,
+                artists: normalizeArtists(getTextFromTag(".col3 > music-link", track, "title") || albumArtists.map((artist) => artist.name), trackExtraArtists),
+                title: normalizeTitle(getTextFromTag(".col1 > music-link", track), trackExtraArtists),
+                duration: normalizeDuration(getTextFromTag(".col4 > music-link", track, "title"))
+            };
+        });}
+        return {
+            thumb: albumCover,
+            cover: albumCover,
+            extraartists: albumExtraArtists,
+            artists: albumArtists,
+            title: albumTitle,
+            label: albumLabel,
+            released: albumReleased,
+            tracks: albumTracks
+        };
+    }
     var amazonmusic = {
         id: "amazonmusic",
-        test: matchUrls("https://*.amazon.*/*"),
+        test: matchUrls("https://music.amazon.*/albums/*", "https://www.amazon.*/music/player/albums/*"),
         supports: { formats: ["MP3"] },
         parse: async () => {
-            const albumCover = getTextFromTag("#main_content music-detail-header", null, "image-src");
-            const albumExtraArtists = [];
-            const albumArtists = normalizeMainArtists(getTextFromTag("#main_content music-detail-header", null, "primary-text"), albumExtraArtists);
-            const albumTitle = normalizeTitle(getTextFromTag("#main_content music-detail-header", null, "headline"), albumExtraArtists);
-            let albumLabel = getTextFromTag("#main_content .music-tertiary-text");
-            let albumTracks = [];
-            if (albumLabel) albumLabel = albumLabel.replace(/^[℗©\s\d:]+/, "").trim();
-            let albumReleased = getTextFromTag("#main_content music-detail-header", null, "tertiary-text");
-            if (albumReleased) {
-                const dateParts = albumReleased.split("•");
-                albumReleased = normalizeReleaseDate(dateParts[dateParts.length - 1].trim());
-            }
-            const tracklistContainer = document.querySelector("#main_content music-container");
-            const tracklistRows = (tracklistContainer?.shadowRoot ?? tracklistContainer)?.querySelectorAll("music-text-row") || [];
-            if (tracklistRows.length) {albumTracks = Array.from(tracklistRows).map((track, index) => {
-                const trackPosition = `${index + 1}`;
-                const trackExtraArtists = [];
-                return {
-                    pos: trackPosition,
-                    extraartists: trackExtraArtists,
-                    artists: normalizeArtists(getTextFromTag(".col3 > music-link", track, "title") || albumArtists.map((artist) => artist.name), trackExtraArtists),
-                    title: normalizeTitle(getTextFromTag(".col1 > music-link", track), trackExtraArtists),
-                    duration: normalizeDuration(getTextFromTag(".col4 > music-link", track, "title"))
-                };
-            });}
-            return {
-                thumb: albumCover,
-                cover: albumCover,
-                extraartists: albumExtraArtists,
-                artists: albumArtists,
-                title: albumTitle,
-                label: albumLabel,
-                released: albumReleased,
-                tracks: albumTracks
-            };
+            const release = document.querySelector("music-detail-header") ? parsePreviousLayout() : parseCurrentLayout();
+            if (!release.title || release.tracks.length === 0) throw new Error("No album found on the page. Wait until it is loaded and try again.");
+            return release;
         }
     };
     function buildPrefixRegex(prefixes) {
