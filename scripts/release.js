@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 
 const RELEASE_PREFIX = 'chore(release):';
 const RELEASE_FILES = 'package.json package-lock.json discogs-submitter.user.js';
+const VERSION_PARTS = ['patch', 'minor', 'major'];
 
 /**
  * Runs a command and returns its output.
@@ -29,12 +30,18 @@ function getUnreleasedMessages() {
 }
 
 /**
- * Bumps the patch version, rebuilds the userscript and commits only the version-related files.
+ * Bumps the version, rebuilds the userscript and commits only the version-related files.
  * The build runs the type check, the linter and the tests first. If any step fails or is
  * interrupted, the version files are restored: the working tree is required to be clean, so no
  * other change is lost.
+ *
+ * @param part - The part of the version to bump: `patch`, `minor` or `major`.
  */
-async function release() {
+async function release(part) {
+  if (!VERSION_PARTS.includes(part)) {
+    throw new Error(`Unknown version part "${part}". Use one of: ${VERSION_PARTS.join(', ')}.`);
+  }
+
   if (read('git status --porcelain')) {
     throw new Error('Commit or remove your local changes first.');
   }
@@ -53,7 +60,7 @@ async function release() {
   }));
 
   try {
-    execSync('npm version patch --no-git-tag-version', { stdio: 'inherit' });
+    execSync(`npm version ${part} --no-git-tag-version`, { stdio: 'inherit' });
     execSync('npm run build', { stdio: 'inherit' });
 
     // `concurrently` exits with 0 on Ctrl+C, and the signal reaches the handler only after `execSync` returns
@@ -82,7 +89,7 @@ async function release() {
 }
 
 try {
-  await release();
+  await release(process.argv[2] ?? 'patch');
 }
 catch (error) {
   console.error(`\x1B[31m[Release] ${error.message}\x1B[0m`);

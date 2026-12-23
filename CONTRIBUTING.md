@@ -140,7 +140,8 @@ npm run release
 ```
 
 *   The command needs a clean working tree and at least one commit since the last release.
-*   It bumps the patch version, runs all checks, rebuilds `discogs-submitter.user.js` and creates a commit titled `chore(release): vX.Y.Z` with only `package.json`, `package-lock.json` and the rebuilt userscript. The body lists the messages of the released commits.
+*   It bumps the patch version; for new features run `npm run release -- minor`, for breaking changes `npm run release -- major`.
+*   It runs all checks, rebuilds `discogs-submitter.user.js` and creates a commit titled `chore(release): vX.Y.Z` with only `package.json`, `package-lock.json` and the rebuilt userscript. The body lists the messages of the released commits.
 *   If a check or the build fails, the version files are restored and nothing is committed.
 *   Nothing is pushed: users get the update once the release commit is on `master`.
 
