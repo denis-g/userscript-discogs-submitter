@@ -67,7 +67,7 @@ Adding a new digital store is the most common way to contribute. Please follow t
     ```
     The styles are injected as a scoped `<style>` tag only when the user lands on a matching page and removed automatically on navigation away. Rarely needed — the widget and inject button are `position: fixed` and don't depend on the host DOM. Use this only to fix visual quirks caused by the store's own CSS leaking into our widget elements (e.g. `img { opacity: 0.5 }` overriding our cover image — see `src/providers/bleep/styles.css` for a real example).
 7.  **(Optional) Provider-private API types:** If the store API returns complex types, put them in `src/providers/[storename]/types.ts` so they don't leak into shared `types.ts`.
-8.  **(Optional) Pre-parse hook:** If the store needs DOM settlement before scraping (SPA rendering, lazy-loaded tracks), implement `beforeParse?: () => Promise<void> | void` on the adapter. It runs once before `parse()` and must swallow its own failures. See `src/providers/qobuz/index.ts` for a real example (it triggers Qobuz's `infiniteScroll` loader so every track is in the DOM).
+8.  **(Optional) Pre-parse hook:** If the store needs DOM settlement before scraping (SPA rendering, lazy-loaded tracks), implement `beforeParse?: () => Promise<void> | void` on the adapter. It runs once before `parse()` and must swallow its own failures. See `src/providers/qobuz/index.ts` for a real example (it presses "See more" until every track is in the DOM; Qobuz's `infiniteScroll` loader is only the fallback).
 
 ## Coding Standards
 
