@@ -34,7 +34,7 @@ function checkNodeVersion() {
 
 /**
  * Removes the userscript build artifact from the staged set if it sneaked in.
- * The artifact is rebuilt and committed automatically by the `post-commit` hook,
+ * The artifact is rebuilt and committed by `npm run release`,
  * so manually staging it would produce a duplicate copy in history.
  * Use `git commit --no-verify` to bypass this guard if a manual override is needed.
  */
@@ -48,14 +48,14 @@ function unstageBuildArtifact() {
     return;
   }
 
-  console.warn(`\x1B[33m[Husky] Unstaging ${BUILD_ARTIFACT} — built artifact, rebuilt automatically in the release commit.\x1B[0m`);
+  console.warn(`\x1B[33m[Husky] Unstaging ${BUILD_ARTIFACT} — built artifact, rebuilt by "npm run release".\x1B[0m`);
   execSync(`git reset HEAD -- ${BUILD_ARTIFACT}`, { stdio: 'pipe' });
 }
 
 /**
  * Husky `pre-commit` hook. Validates code via lint-staged + tests.
  * Lint runs first so cheap formatting failures abort early before the slower test pass.
- * Version bump and rebuild happen in `post-commit` once the developer's commit is finalized.
+ * The version bump and the rebuild are a separate step, `npm run release`.
  */
 function preCommit() {
   try {

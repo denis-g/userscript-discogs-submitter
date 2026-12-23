@@ -44,7 +44,8 @@
     "build": "vite build",
     "prebuild": "concurrently --kill-others-on-fail \"npm:typecheck\" \"npm:lint\" \"npm:test:run\" && npm run clean",
     "postbuild": "eslint --config eslint.userscript.config.js --fix --no-cache ./discogs-submitter.user.js",
-    "watch": "vite build --watch"
+    "watch": "vite build --watch",
+    "release": "node scripts/release.js"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
