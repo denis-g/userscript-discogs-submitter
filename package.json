@@ -2,7 +2,7 @@
   "name": "discogs-submitter",
   "type": "module",
   "version": "3.4.0",
-  "description": "Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.",
+  "description": "Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks, Boomkat and submit releases to Discogs.",
   "author": "Denis G. <https://github.com/denis-g>",
   "license": "MIT",
   "funding": "https://buymeacoffee.com/denis_g",
@@ -26,7 +26,8 @@
     "7digital",
     "amazonmusic",
     "bleep",
-    "hdtracks"
+    "hdtracks",
+    "boomkat"
   ],
   "main": "discogs-submitter.user.js",
   "engines": {

@@ -4,6 +4,7 @@ import { amazonmusic } from './amazonmusic';
 import { bandcamp } from './bandcamp';
 import { beatport } from './beatport';
 import { bleep } from './bleep';
+import { boomkat } from './boomkat';
 import { hdtracks } from './hdtracks';
 import { junodownload } from './junodownload';
 import { qobuz } from './qobuz';
@@ -42,6 +43,7 @@ export const DigitalStoreRegistry = {
     amazonmusic,
     bleep,
     hdtracks,
+    boomkat,
   ] as StoreAdapter[],
 
   /**

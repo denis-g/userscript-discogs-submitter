@@ -29,10 +29,12 @@ It extracts metadata from the source page, normalizes it to meet Discogs formatt
 | **Amazon Music**  | `music.amazon.*/albums/*`, `www.amazon.*/music/player/albums/*` |       ❌       |    ❌    |   ❌   |      ❌       |      ❌      |
 | **Bleep**         | `bleep.com/release/*`               |       ✅       |    ❌    |   ✅   |      ❌       |      🟡      |
 | **HDtracks**      | `*.hdtracks.com/#/album/*`          |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
+| **Boomkat**       | `boomkat.com/artists/*/releases/*/*` |       ✅       |    ❌    |   ✅   |      ✅       |      ❌      |
 
 <div><sup><strong>Bandcamp</strong>: Catalog number and BPM extraction relies on both the release credits and description.</sup></div>
 <div><sup><strong>Juno Download</strong>: The store no longer works. Its releases are available only as pages saved by the Web Archive. Cover art maximum size is 700x700, pages saved before 2020 have only 150x150.</sup></div>
 <div><sup><strong>7digital</strong>: Cover art maximum size is 800x800, definitely available for all releases.</sup></div>
+<div><sup><strong>Boomkat</strong>: The tracklist, catalog number and date are those of the download. Without a download they come from the first format on the page. A release without a tracklist gets no button.</sup></div>
 <div><sup><strong>Web Archive</strong>: Almost all sites had different designs and layouts in different years.</sup></div>
 
 ### Screenshots

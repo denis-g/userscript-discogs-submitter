@@ -31,6 +31,13 @@ export interface StoreAdapter {
    * @returns True if the URL belongs to this store.
    */
   test: (_url: string) => boolean;
+  /**
+   * Optional check of the page itself, for a store with release pages that have nothing to parse.
+   * Asked again after each change of the page; without it the URL alone decides.
+   *
+   * @returns True if the open page holds a release to parse.
+   */
+  hasRelease?: () => boolean;
   /** The audio formats supported by this store. */
   supports: StoreFormatOptions;
   /**

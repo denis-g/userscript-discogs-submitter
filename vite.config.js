@@ -38,6 +38,7 @@ export default defineConfig({
           'https://bleep.com/*',
           'https://web.archive.org/web/*/*://bleep.com*/*',
           'https://*.hdtracks.com/*',
+          'https://boomkat.com/*',
           'https://*.amazon.co.jp/*',
           'https://*.amazon.com/*',
           'https://*.amazon.ae/*',
@@ -85,6 +86,8 @@ export default defineConfig({
           'cloudfront.net',
           // HDtracks
           'cdn.hdtracks.com',
+          // Boomkat
+          'images.boomkat.com',
         ],
         'grant': [
           'GM_xmlhttpRequest',

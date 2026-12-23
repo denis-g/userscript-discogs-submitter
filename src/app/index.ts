@@ -75,10 +75,11 @@ export class App {
   }
 
   /**
-   * Verifies whether the current location matches a supported store. The inject button itself is
-   * already built in the constructor; this method just attaches it to `<body>` (if it isn't already)
-   * and injects the matching provider's CSS. On unsupported pages it detaches the button and removes
-   * any lingering provider stylesheet. Position is `fixed`, so no store-specific anchor is needed.
+   * Verifies whether the current page belongs to a supported store and has a release to parse. The
+   * inject button itself is already built in the constructor; this method just attaches it to `<body>`
+   * (if it isn't already) and injects the matching provider's CSS. On other pages it detaches the
+   * button and removes any lingering provider stylesheet. Position is `fixed`, so no store-specific
+   * anchor is needed.
    * The icons and the widget are mounted again too: a store may have replaced the whole `<body>`.
    */
   private refreshInjection(): void {
@@ -87,7 +88,7 @@ export class App {
 
     const store = DigitalStoreRegistry.detectByLocation();
 
-    if (!store) {
+    if (!store || store.hasRelease?.() === false) {
       this.injectButton.element.remove();
 
       removeProviderStyles();

@@ -66,6 +66,7 @@ body:
         - Amazon Music
         - Bleep
         - HDtracks
+        - Boomkat
     validations:
       required: true
 
