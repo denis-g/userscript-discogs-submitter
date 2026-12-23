@@ -148,4 +148,109 @@ describe('beatport provider', () => {
     expect(track2.artists[0].name).toBe('Artist Four');
     expect(track2.extraartists).toContainEqual({ name: 'Remixer One', role: 'Remix' });
   });
+
+  describe('with the answers of the API', () => {
+    /** Answers with the given tracks, 100 a page as the API does. */
+    function answerWith(tracks: object[], artists = [{ name: 'Artist One' }], name = 'Album Title'): void {
+      openPage('/release/album-title/1');
+      vi.mocked(networkRequest).mockImplementation(async (options) => {
+        const url = new URL(String(options.url));
+
+        if (url.pathname.endsWith('refresh-anon-token')) {
+          return { access_token: 'fake_token' };
+        }
+
+        if (url.pathname.endsWith('/tracks')) {
+          const end = Number(url.searchParams.get('page') ?? 1) * 100;
+
+          return { results: tracks.slice(end - 100, end), next: end < tracks.length ? 'next page' : null };
+        }
+
+        return { name, artists, label: { name: 'Label Name' }, image: { uri: 'cover.jpg' } };
+      });
+    }
+
+    const track = { name: 'Track', mix_name: 'Original Mix', artists: [{ name: 'Artist One' }], remixers: [], length: '5:00', bpm: 120 };
+
+    it('reads every track of a release with more than 100', async () => {
+      answerWith(Array.from({ length: 106 }, (_, index) => ({ ...track, name: `Track ${index + 1}` })));
+
+      const { tracks } = await beatport.parse();
+
+      expect(tracks).toHaveLength(106);
+      expect(tracks[105].title).toBe('Track 106');
+    });
+
+    it.each([
+      ['Club Remix', ['Artist Two'], ['Artist Two']],
+      ['Artist Two ATARI Remix', ['Artist Two'], ['Artist Two']],
+      ['One & Two Remix', ['One & Two'], ['One & Two']],
+      ['Artist Two Remix', [], ['Artist Two']],
+      ['Original Mix', ['Artist One'], []],
+      ['Extended Mix', ['Artist One'], []],
+      ['Remix', ['Artist One'], ['Artist One']],
+      ['Artist One Edit', ['Artist One'], ['Artist One']],
+      ['Mix Cut', ['Artist One'], []],
+      ['Extended Mix', ['Artist One', 'Artist Two'], ['Artist One', 'Artist Two']],
+    ])('credits the remixers the store names: %s, %j', async (mixName, remixers, expected) => {
+      answerWith([{ ...track, mix_name: mixName, remixers: remixers.map(name => ({ name })) }]);
+
+      const [{ artists, extraartists }] = (await beatport.parse()).tracks;
+
+      expect(artists).toEqual([{ name: 'Artist One', join: ',' }]);
+      expect(extraartists).toEqual(expected.map(name => ({ name, role: 'Remix' })));
+    });
+
+    it('leaves an artist who only remixes out of the artists of the release', async () => {
+      const remix = { ...track, mix_name: 'Artist Two Remix', artists: [{ name: 'Artist One' }, { name: 'Artist Two' }], remixers: [{ name: 'Artist Two' }] };
+
+      answerWith([track, remix], [{ name: 'Artist Two' }, { name: 'Artist One' }]);
+
+      expect((await beatport.parse()).artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    });
+
+    it('leaves an artist who is only featured out of the artists of the release', async () => {
+      const artists = [{ name: 'Artist One' }, { name: 'Artist Two' }];
+
+      answerWith([{ ...track, name: 'Track (feat. Artist Two)', artists }], artists);
+
+      expect((await beatport.parse()).artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    });
+
+    it('does not take a release of one artist with many remixers for "Various"', async () => {
+      const remixers = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven'].map(number => ({ name: `Artist ${number}` }));
+
+      answerWith(remixers.map(remixer => ({ ...track, mix_name: `${remixer.name} Remix`, remixers: [remixer] })), [{ name: 'Artist One' }, ...remixers]);
+
+      expect((await beatport.parse()).artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    });
+
+    it('takes a compilation for "Various" when its title names the compiler', async () => {
+      const artists = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map(number => ({ name: `Artist ${number}` }));
+
+      answerWith(artists.map(artist => ({ ...track, artists: [artist] })), artists, 'Album Title (Compiled by Artist Seven)');
+
+      const release = await beatport.parse();
+
+      expect(release.artists).toEqual([{ name: 'Various', join: ',' }]);
+      expect(release.extraartists).toEqual([{ name: 'Artist Seven', role: 'Compiled By' }]);
+    });
+
+    it('keeps a remixer who has a track of their own in the artists of the release', async () => {
+      const remix = { ...track, mix_name: 'Artist Two Remix', remixers: [{ name: 'Artist Two' }] };
+
+      answerWith([remix, { ...track, artists: [{ name: 'Artist Two' }] }], [{ name: 'Artist One' }, { name: 'Artist Two' }]);
+
+      expect((await beatport.parse()).artists.map(({ name }) => name)).toEqual(['Artist One', 'Artist Two']);
+    });
+
+    it('keeps an artist whose own name has a joiner in one piece', async () => {
+      answerWith([{ ...track, artists: [{ name: 'One & Two' }, { name: 'Artist Three' }] }], [{ name: 'One & Two' }]);
+
+      const { artists, tracks } = await beatport.parse();
+
+      expect(artists).toEqual([{ name: 'One & Two', join: ',' }]);
+      expect(tracks[0].artists).toEqual([{ name: 'One & Two', join: ',' }, { name: 'Artist Three', join: ',' }]);
+    });
+  });
 });

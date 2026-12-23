@@ -28,8 +28,17 @@ export interface BeatportTrack {
   name: string;
   mix_name: string;
   artists: BeatportArtist[];
+  remixers?: BeatportArtist[];
   length: string;
   bpm: number;
+}
+
+/**
+ * One page of the track list; `next` is the address of the following page.
+ */
+export interface BeatportTracksPage {
+  results: BeatportTrack[];
+  next?: string | null;
 }
 
 /**
