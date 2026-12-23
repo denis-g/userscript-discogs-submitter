@@ -40,8 +40,12 @@ function createPendingStore(title: string): { store: StoreAdapter; finish: () =>
   };
 }
 
+function getShownField(field: string): string | undefined {
+  return document.querySelector<HTMLTextAreaElement>(`textarea[data-field="${field}"]`)?.value;
+}
+
 function getShownTitle(): string | undefined {
-  return document.querySelector<HTMLTextAreaElement>('textarea[data-field="title"]')?.value;
+  return getShownField('title');
 }
 
 function getStatus(): Element | null {
@@ -79,6 +83,32 @@ describe('widget parsing', () => {
   afterEach(() => {
     delete (globalThis as any).unsafeWindow;
     delete (globalThis as any).GM_xmlhttpRequest;
+  });
+
+  it('shows the logo instead of a cover that fails to load, in the header and in the loader', async () => {
+    const store: StoreAdapter = {
+      id: 'test',
+      test: () => true,
+      supports: { formats: ['WAV'] },
+      parse: async () => ({ ...createRelease('Release'), thumb: 'https://example.com/missing.jpg' }),
+    };
+
+    widget.open(store);
+    await settle();
+
+    const cover = document.querySelector('.discogs-submitter__header__cover__image');
+
+    expect(cover).not.toBeNull();
+
+    cover?.dispatchEvent(new Event('error'));
+
+    expect(document.querySelector('.discogs-submitter__header__cover__image')).toBeNull();
+    expect(document.querySelector('.discogs-submitter__header__cover__logo')).not.toBeNull();
+
+    submitAndHold();
+
+    expect(document.querySelector('.discogs-submitter__loader__cover')).toBeNull();
+    expect(document.querySelector('.discogs-submitter__loader__icon')).not.toBeNull();
   });
 
   it('keeps the newer release when an older parse finishes later', async () => {
@@ -124,6 +154,20 @@ describe('widget parsing', () => {
     await finish();
 
     expect(getShownTitle()).toBeUndefined();
+  });
+
+  it.each([
+    ['DistroKid', 'Not On Label', 'none'],
+    ['soundcloud direct', 'Not On Label', 'none'],
+    ['Label Name', 'Label Name', 'CAT001'],
+  ])('drops a distributor given as the label together with its catalog number: %s', async (label, shownLabel, shownNumber) => {
+    const release = { ...createRelease('Album Title'), label, number: 'CAT001' };
+
+    widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => release });
+    await settle();
+
+    expect(getShownField('label')).toBe(shownLabel);
+    expect(getShownField('number')).toBe(shownNumber);
   });
 
   it('keeps the failure of a submission until the user sees it when the page changes meanwhile', async () => {

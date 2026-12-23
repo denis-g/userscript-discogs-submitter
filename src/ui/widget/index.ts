@@ -3,7 +3,7 @@ import type { StoreAdapter } from '@/types';
 import { USERSCRIPT } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
 import { extractFormatFromTitle } from '@/domain/normalizers/format';
-import { normalizeLabel } from '@/domain/normalizers/label';
+import { isDistributor, normalizeLabel } from '@/domain/normalizers/label';
 import { renderTemplate } from '@/libs/template';
 import { getRequiredElement, injectStyle } from '@/utils/dom';
 import { escapeHtml } from '@/utils/string';
@@ -67,6 +67,9 @@ export class Widget {
   /** Id of the latest parse; an older parse that finishes later must not touch the state or the UI. */
   private parseId = 0;
   private isParsing = false;
+
+  /** The cover that failed to load; the logo is shown instead of it. */
+  private brokenThumb: string | null = null;
 
   constructor(hooks: WidgetHooks = {}) {
     this.hooks = hooks;
@@ -143,12 +146,21 @@ export class Widget {
   }
 
   /**
+   * Returns the cover of the current release, or `null` when there is none or it failed to load.
+   */
+  private getThumb(): string | null {
+    const thumb = this.state.editedData?.thumb ?? null;
+
+    return thumb === this.brokenThumb ? null : thumb;
+  }
+
+  /**
    * Instantiates the per-concern controllers and wires the cross-controller hooks.
    */
   private composeControllers(): void {
     this.loader = new LoaderController(
       getRequiredElement(this.element, '.discogs-submitter__loader'),
-      () => this.state.editedData?.thumb,
+      () => this.getThumb(),
     );
     this.header = new HeaderController(
       getRequiredElement(this.element, '.discogs-submitter__header'),
@@ -160,7 +172,7 @@ export class Widget {
         },
         onPositionChange: side => this.setPosition(side),
       },
-      () => this.state.editedData?.thumb,
+      () => this.getThumb(),
     );
     this.status = new StatusController(
       getRequiredElement(this.element, '.discogs-submitter__status'),
@@ -262,6 +274,11 @@ export class Widget {
 
       const primaryArtistName = (data.artists?.[0]?.name || '').trim();
 
+      if (isDistributor(data.label)) {
+        data.label = null;
+        data.number = null;
+      }
+
       data.label = normalizeLabel(data.label, primaryArtistName);
 
       this.state.originalData = JSON.parse(JSON.stringify(data));
@@ -321,14 +338,21 @@ export class Widget {
   }
 
   /**
-   * Wires shell-level event listeners (position toggle, close, debug copy, submit) and lets the
-   * preview controller bind its own scoped events.
+   * Wires shell-level event listeners (debug copy, a cover that fails to load) and lets the
+   * preview and submission controllers bind their own scoped events.
    */
   private bindEvents(): void {
     this.preview.bindEvents();
     this.submission.bindEvents();
 
     this.status.bindDebugCopy(() => void this.handleDebugCopy());
+
+    // `error` does not bubble, so it is caught on the way down; covers are the only images here
+    this.element.addEventListener('error', (event) => {
+      this.brokenThumb = (event.target as HTMLElement).getAttribute('src');
+
+      this.header.updateCover();
+    }, true);
   }
 
   /**

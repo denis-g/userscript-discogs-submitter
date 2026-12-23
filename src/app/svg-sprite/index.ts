@@ -39,7 +39,9 @@ export function mountSvgSprite(): void {
   const sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 
   sprite.id = spriteId;
-  sprite.style.display = 'none';
+  // Not `display: none`: browsers do not paint the gradients of a sprite hidden that way
+  sprite.style.cssText = 'position: absolute; width: 0; height: 0;';
+  sprite.setAttribute('aria-hidden', 'true');
   sprite.innerHTML = Object.entries(ICON_REGISTRY).map(([iconId, source]) => buildSymbol(iconId, source)).join('');
 
   document.body.appendChild(sprite);
