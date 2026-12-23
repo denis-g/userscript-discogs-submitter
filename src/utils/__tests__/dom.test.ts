@@ -130,6 +130,19 @@ describe('dom utilities', () => {
       expect(handler).toHaveBeenCalledTimes(1);
     });
 
+    it('fires once while Enter is held down', () => {
+      document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
+
+      const element = document.querySelector<HTMLElement>('#target');
+      const handler = vi.fn();
+
+      bindActivation(element, handler);
+      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }));
+
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
+
     it('does not fire on other keys (e.g. Tab, Escape)', () => {
       document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
 

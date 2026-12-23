@@ -1,6 +1,7 @@
 import type { LoaderController } from '../loader';
 import type { StatusController } from '../status';
 import type { WidgetState } from '../types';
+import type { ReleaseData } from '@/types';
 import { networkRequest } from '@/libs/network';
 import { renderTemplate } from '@/libs/template';
 import { bindActivation } from '@/utils/dom';
@@ -9,6 +10,10 @@ import { isHttpUrl } from '@/utils/url';
 import template from './template.html?raw';
 
 const MIN_STEP_DURATION_MS = 5000;
+/** Discogs may have processed a POST whose response got lost, so a retry could create a duplicate. */
+const DISCOGS_POST_RETRIES = 0;
+/** Without retries a slow Discogs response gets more time than the default. */
+const DISCOGS_POST_TIMEOUT_MS = 60000;
 
 /**
  * Submits the parsed release payload to Discogs and optionally uploads the cover image.
@@ -23,9 +28,15 @@ export class SubmissionController {
   private readonly loader: LoaderController;
   private readonly status: StatusController;
   private readonly onRestoreAll: () => void;
+  private readonly isStatusVisible: () => boolean;
 
   private submitButton: HTMLElement | null = null;
   private restoreAllButton: HTMLElement | null = null;
+  private isSubmitting = false;
+  /** The `originalData` the running submission was started from. */
+  private submittedRelease: ReleaseData | null = null;
+  /** A failure reported while the widget was closed or parsing; the next parse would overwrite it. */
+  private missedFailure: { message: string; kind: 'warning' | 'error' } | null = null;
 
   /**
    * @param state - Shared widget state (reads `currentPayload`, `editedData.cover`).
@@ -33,13 +44,15 @@ export class SubmissionController {
    * @param loader - Loader controller used to display per-step progress labels.
    * @param status - Status controller used to set the terminal success/warning/error state.
    * @param onRestoreAll - Invoked when the user activates the "Restore all" button.
+   * @param isStatusVisible - Tells whether the user can read the status now: the widget is open and not parsing.
    */
-  constructor(state: WidgetState, slot: HTMLElement | null, loader: LoaderController, status: StatusController, onRestoreAll: () => void) {
+  constructor(state: WidgetState, slot: HTMLElement | null, loader: LoaderController, status: StatusController, onRestoreAll: () => void, isStatusVisible: () => boolean) {
     this.state = state;
     this.slot = slot;
     this.loader = loader;
     this.status = status;
     this.onRestoreAll = onRestoreAll;
+    this.isStatusVisible = isStatusVisible;
 
     if (!this.slot) {
       return;
@@ -84,7 +97,8 @@ export class SubmissionController {
 
   /**
    * Runs the full submission flow: create draft → optional cover upload → open Discogs editor tab.
-   * Surfaces all outcomes via `status`/`loader`.
+   * Surfaces all outcomes via `status`/`loader`. Only one submission runs at a time. If the user moves
+   * on to another release meanwhile, the loader is left to that release and failures name their own.
    *
    * @returns A promise that resolves when the submission flow (success, warning, or error) concludes.
    */
@@ -93,8 +107,22 @@ export class SubmissionController {
       return;
     }
 
+    if (this.isSubmitting) {
+      if (!this.isSubmittedReleaseShown()) {
+        this.status.set('The previous release is still being sent to Discogs. Please try again in a moment.', 'warning');
+      }
+
+      return;
+    }
+
+    this.isSubmitting = true;
+    this.submittedRelease = this.state.originalData;
     this.loader.setActive(true, 'Sending to Discogs...');
 
+    // Read before the first request: the state may already hold another release when it completes.
+    const coverUrl = this.state.editedData?.cover;
+    const title = this.state.editedData?.title;
+    const getReleaseLabel = () => this.isSubmittedReleaseShown() && this.isStatusVisible() ? '' : ` for "${escapeHtml(title)}"`;
     let coverUploadFailed = false;
     let releaseId: number | null = null;
 
@@ -112,15 +140,13 @@ export class SubmissionController {
           responseType: 'json',
           // The Discogs login session is unpartitioned; a store partition hides it and causes a 404.
           cookiePartition: undefined,
-        }));
+        }, DISCOGS_POST_RETRIES, DISCOGS_POST_TIMEOUT_MS));
 
       if (!jsonData?.id) {
         throw new Error('Response missing release ID');
       }
 
       releaseId = jsonData.id;
-
-      const coverUrl = this.state.editedData?.cover;
 
       if (coverUrl && !isHttpUrl(coverUrl)) {
         // Refuse to fetch a non-http(s) cover (e.g. `file:`/`data:` smuggled by a hostile page);
@@ -147,7 +173,7 @@ export class SubmissionController {
               url: `https://www.discogs.com/release/${releaseId}/images/upload`,
               data: imageFormData,
               cookiePartition: undefined,
-            });
+            }, DISCOGS_POST_RETRIES, DISCOGS_POST_TIMEOUT_MS);
           });
         }
         catch (imageError) {
@@ -160,12 +186,12 @@ export class SubmissionController {
       GM_openInTab(`https://www.discogs.com/release/edit/${releaseId}`, true);
 
       if (coverUploadFailed) {
-        this.status.set(
-          'Draft created, but cover upload failed!<br /><strong><em>Please review your draft before publishing on Discogs!</em></strong>',
+        this.reportFailure(
+          `Draft created${getReleaseLabel()}, but cover upload failed!<br /><strong><em>Please review your draft before publishing on Discogs!</em></strong>`,
           'warning',
         );
       }
-      else {
+      else if (this.isSubmittedReleaseShown()) {
         this.status.restoreReady();
       }
     }
@@ -175,15 +201,57 @@ export class SubmissionController {
       if (errorMessage.includes('404')) {
         errorMessage = 'This usually means you are not logged in or use Containers, Incognito, or strict tracking protection.';
       }
+      else if (!/HTTP Error: 4\d\d/.test(errorMessage)) {
+        // Only a 4xx says that Discogs rejected the draft; after a timeout, a 5xx or an unreadable
+        // response it may exist.
+        errorMessage += '. The draft may still have been created: check your drafts on Discogs before submitting again.';
+      }
 
-      this.status.set(
-        `Failed to create Discogs draft:<br />${escapeHtml(errorMessage)}`,
+      this.reportFailure(
+        `Failed to create Discogs draft${getReleaseLabel()}:<br />${escapeHtml(errorMessage)}`,
         'error',
       );
     }
     finally {
-      this.loader.setActive(false);
+      this.isSubmitting = false;
+
+      if (this.isSubmittedReleaseShown()) {
+        this.loader.setActive(false);
+      }
     }
+  }
+
+  /**
+   * Shows the failure the user could not see when it happened, if there is one. Called after a parse.
+   */
+  public showMissedFailure(): void {
+    if (this.missedFailure && this.isStatusVisible()) {
+      this.status.set(this.missedFailure.message, this.missedFailure.kind);
+      this.missedFailure = null;
+    }
+  }
+
+  /**
+   * Shows a failure and keeps it for the next parse when the user cannot see it now.
+   *
+   * @param message - The status message (HTML).
+   * @param kind - The status kind.
+   */
+  private reportFailure(message: string, kind: 'warning' | 'error'): void {
+    this.status.set(message, kind);
+
+    if (!this.isStatusVisible()) {
+      this.missedFailure = { message, kind };
+    }
+  }
+
+  /**
+   * Tells whether the widget still shows the parse the running submission was started from.
+   *
+   * @returns False once the widget was reset or has started another parse.
+   */
+  private isSubmittedReleaseShown(): boolean {
+    return this.state.originalData === this.submittedRelease;
   }
 
   /**
@@ -195,7 +263,9 @@ export class SubmissionController {
    * @returns The resolved value of the operation.
    */
   private async runStep<T>(message: string, operation: () => Promise<T>): Promise<T> {
-    this.loader.setLabel(message);
+    if (this.isSubmittedReleaseShown()) {
+      this.loader.setLabel(message);
+    }
 
     const startTime = Date.now();
     const result = await operation();

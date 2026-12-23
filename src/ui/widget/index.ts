@@ -65,6 +65,10 @@ export class Widget {
   private preview!: PreviewController;
   private submission!: SubmissionController;
 
+  /** Id of the latest parse; an older parse that finishes later must not touch the state or the UI. */
+  private parseId = 0;
+  private isParsing = false;
+
   constructor(hooks: WidgetHooks = {}) {
     this.hooks = hooks;
   }
@@ -126,10 +130,14 @@ export class Widget {
       this.elements.widget.classList.remove('is-open');
     }
 
+    this.parseId++;
+    this.isParsing = false;
+
     this.state.currentPayload = null;
     this.state.originalData = null;
     this.state.editedData = null;
 
+    this.loader.setActive(false);
     this.preview.clear();
     this.status.set('Ready to parse...', 'info');
     this.submission.setHidden(true);
@@ -211,6 +219,7 @@ export class Widget {
       this.loader,
       this.status,
       () => void this.resetEditsToOriginal(),
+      () => Boolean(this.elements.widget?.classList.contains('is-open') && !this.isParsing),
     );
   }
 
@@ -250,21 +259,36 @@ export class Widget {
    * primes widget state with defaults, and triggers the first preview render.
    */
   private async startParsing(): Promise<void> {
-    if (!this.state.currentDigitalStore) {
+    const store = this.state.currentDigitalStore;
+
+    if (!store) {
       return;
     }
 
+    const parseId = ++this.parseId;
+
+    this.isParsing = true;
+
     this.status.set('Parsing current release...', 'info');
     this.loader.setActive(true);
+
+    // A reopened release still holds its previous parse, which a running submission would take as shown.
+    this.state.currentPayload = null;
+    this.state.originalData = null;
+    this.state.editedData = null;
 
     this.submission.setHidden(true);
     this.preview.clear();
     this.status.clearRawJson();
 
     try {
-      await this.state.currentDigitalStore.beforeParse?.();
+      await store.beforeParse?.();
 
-      const data = await this.state.currentDigitalStore.parse();
+      const data = await store.parse();
+
+      if (parseId !== this.parseId) {
+        return;
+      }
 
       // Country is never auto-detected: default every release to "Worldwide" and let the user pick a
       // specific country from the editable select if needed.
@@ -302,6 +326,10 @@ export class Widget {
       this.status.set(this.status.getReadyMessage(), 'success');
     }
     catch (error) {
+      if (parseId !== this.parseId) {
+        return;
+      }
+
       this.state.currentPayload = null;
       this.state.originalData = null;
       this.state.editedData = null;
@@ -315,7 +343,15 @@ export class Widget {
       this.status.setRawError(`URL: ${unsafeWindow.location.href}\nVersion: ${USERSCRIPT.VERSION}\nError Trace:\n${(error as Error).stack || error}`);
     }
     finally {
-      this.loader.setActive(false);
+      if (parseId === this.parseId) {
+        this.isParsing = false;
+        this.loader.setActive(false);
+
+        // A failed parse keeps its own error on screen.
+        if (this.state.originalData) {
+          this.submission.showMissedFailure();
+        }
+      }
     }
   }
 

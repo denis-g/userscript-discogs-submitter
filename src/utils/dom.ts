@@ -116,7 +116,7 @@ export function getVisibleText(element: HTMLElement | Element | null): string | 
 /**
  * Wires both click and Enter/Space keyboard activation to the same handler. Use for elements
  * that act as buttons but aren't native `<button>` (DIVs/SVGs with `role="button"` and
- * `tabindex="0"`) so keyboard users get the same affordance.
+ * `tabindex="0"`) so keyboard users get the same affordance. A held key fires the handler once.
  *
  * @param element - The element to wire (no-op when null).
  * @param handler - Activation callback.
@@ -137,7 +137,10 @@ export function bindActivation(element: HTMLElement | null, handler: () => void)
   element.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      handler();
+
+      if (!event.repeat) {
+        handler();
+      }
     }
   });
 }
