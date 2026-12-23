@@ -2,7 +2,87 @@
 import { describe, expect, it } from 'vitest';
 import { amazonmusic } from '..';
 
+/** A track row of the current layout; the artist link is there only when the artist differs from the album's. */
+function createTrackRow(position: number, title: string, duration: string, artist = ''): string {
+  return `
+    <button aria-label="${title}" role="button" data-testid="ListItem,album-descriptive-row-item">
+      <div aria-label="Track ${position}">${position}</div>
+      <div><div aria-label="${title}">${title}</div></div>
+      ${artist && `<a href="/artists/B000000000/artist-name" aria-label="${artist}" role="link"><span>${artist}</span></a>`}
+      <div aria-label="${duration}">${duration}</div>
+    </button>
+  `;
+}
+
 describe('amazonmusic provider', () => {
+  it.each([
+    ['https://music.amazon.com/albums/B000000001', true],
+    ['https://music.amazon.co.uk/albums/B000000001?trackAsin=B000000002', true],
+    ['https://www.amazon.com/music/player/albums/B000000001', true],
+    ['https://www.amazon.com/music/player/artists/B000000003/artist-name', false],
+    ['https://www.amazon.com/dp/B000000001', false],
+    ['https://music.amazon.com/artists/B000000003/artist-name', false],
+    ['https://music.amazon.com/', false],
+  ])('is offered only on album pages: %s', (url, expected) => {
+    expect(amazonmusic.test(url)).toBe(expected);
+  });
+
+  it('parses an album in the current layout', async () => {
+    document.body.innerHTML = `
+      <div data-testid="Tile,VerticalItem_Tile">
+        <div data-testid="Tile_ImageBackground"><img src="https://m.media-amazon.com/images/I/81AbC+dEfL._UR256,256_.jpg"></div>
+      </div>
+      <div data-testid="PageHeaderMetadata">
+        <h3 data-testid="PageHeaderMetadata_Headline">Album Title</h3>
+        <div data-testid="PageHeaderMetadata_Primary"><a href="/artists/B000000003/various-artists"><span>VARIOUS ARTISTS</span></a></div>
+        <span data-testid="PageHeaderMetadata_TertiaryBox_TrackCount">2 SONGS</span>
+        <span data-testid="PageHeaderMetadata_TertiaryBox_ReleaseDate">27 OCT 2023</span>
+      </div>
+      ${createTrackRow(1, 'Track Title 1', '03:26', 'Artist Name &amp; Artist Name 2')}
+      ${createTrackRow(2, '12:34', '01:02:03')}
+      <div><div>℗ 2023 © 2023 Label Name</div><div id="details"></div></div>
+    `;
+
+    const result = await amazonmusic.parse();
+
+    expect(result).toMatchObject({
+      title: 'Album Title',
+      label: 'Label Name',
+      released: '2023-10-27',
+      cover: 'https://m.media-amazon.com/images/I/81AbC+dEfL.jpg',
+      thumb: 'https://m.media-amazon.com/images/I/81AbC+dEfL._UR256,256_.jpg',
+    });
+    expect(result.artists.map(artist => artist.name)).toEqual(['Various']);
+    expect(result.tracks.map(track => [track.pos, track.title, track.duration, track.artists.map(artist => artist.name)])).toEqual([
+      ['1', 'Track Title 1', '3:26', ['Artist Name', 'Artist Name 2']],
+      ['2', '12:34', '1:02:03', ['Various']],
+    ]);
+  });
+
+  it.each([
+    ['nothing is rendered yet', ''],
+    ['the previous layout is a placeholder', '<div id="main_content"><music-detail-header></music-detail-header></div>'],
+    ['the tracks are missing', '<h3 data-testid="PageHeaderMetadata_Headline">Album Title</h3>'],
+  ])('fails instead of returning an empty release when %s', async (_case, html) => {
+    document.body.innerHTML = html;
+
+    await expect(amazonmusic.parse()).rejects.toThrow();
+  });
+
+  it.each([
+    ['℗ 2023 © 2023 4AD Ltd', '4AD Ltd'],
+    ['℗© 2024: 3 Beat Productions', '3 Beat Productions'],
+    ['℗ 2023 © 2023 1605', '1605'],
+  ])('keeps the digits a label name starts with: %s', async (copyright, label) => {
+    document.body.innerHTML = `
+      <h3 data-testid="PageHeaderMetadata_Headline">Album Title</h3>
+      ${createTrackRow(1, 'Track Title', '3:26')}
+      <div>${copyright}</div>
+    `;
+
+    expect((await amazonmusic.parse()).label).toBe(label);
+  });
+
   it('should parse release data from HTML document', async () => {
     document.body.innerHTML = `
       <div id="main_content">
