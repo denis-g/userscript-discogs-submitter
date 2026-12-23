@@ -40,4 +40,52 @@ describe('7digital provider', () => {
     expect(result.tracks[0].title).toBe('Track One (Radio Edit)');
     expect(result.cover).toBe('cover.jpg');
   });
+
+  it.each([
+    ['uk.7digital.com', '08/11/2019'],
+    ['us.7digital.com', '11/08/2019'],
+  ])('reads the date in the order of the country: %s', async (hostname, date) => {
+    vi.stubGlobal('location', { hostname });
+    document.body.innerHTML = `
+      <div class="release-info" data-releaseid="12345"></div>
+      <div class="release-data-label">Release Date:</div>
+      <div class="release-data-info">${date}</div>
+    `;
+
+    const release = { title: 'Album Title', artist: { name: 'Artist Name' }, label: { name: 'Label Name' }, image: 'cover.jpg' };
+
+    vi.mocked(networkRequest).mockResolvedValue({
+      tracks: [{ title: 'Track One', artist: { name: 'Artist Name' }, duration: 300, release }],
+    });
+
+    const result = await sevendigital.parse();
+
+    vi.unstubAllGlobals();
+    expect(result.released).toBe('2019-11-08');
+  });
+
+  it('does not repeat a version that the title already has', async () => {
+    document.body.innerHTML = '<div class="release-info" data-releaseid="12345"></div>';
+
+    const release = { title: 'Album Title', artist: { name: 'Artist Name' }, label: { name: 'Label Name' }, image: 'cover.jpg' };
+    const track = { artist: { name: 'Artist Name' }, duration: 300, release };
+
+    vi.mocked(networkRequest).mockResolvedValue({
+      tracks: [
+        { ...track, title: 'Track One (Someone Remix)', version: 'Someone Remix' },
+        { ...track, title: 'Track Two [Someone Remix]', version: 'someone remix' },
+        { ...track, title: 'Radio', version: 'Radio Edit' },
+        { ...track, title: 'Track Four' },
+      ],
+    });
+
+    const result = await sevendigital.parse();
+
+    expect(result.tracks.map(({ title }) => title)).toEqual([
+      'Track One (Someone Remix)',
+      'Track Two [Someone Remix]',
+      'Radio (Radio Edit)',
+      'Track Four',
+    ]);
+  });
 });

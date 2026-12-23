@@ -32,6 +32,29 @@ async function getData(): Promise<SevenDigitalTrack[]> {
 }
 
 /**
+ * Adds the version to the track title. Many titles already have it: `Track (Artist Remix)` with the
+ * version `Artist Remix`.
+ *
+ * @param track - The track of the API.
+ */
+function getFullTitle(track: SevenDigitalTrack): string {
+  const { title, version } = track;
+  const hasVersion = !version || [`(${version})`, `[${version}]`].some(part => title.toLowerCase().includes(part.toLowerCase()));
+
+  return hasVersion ? title : `${title} (${version})`;
+}
+
+/**
+ * Reads the release date of the page. The store of the USA writes the month first (`11/08/2019`),
+ * the one of the UK the day (`08/11/2019`).
+ */
+function getReleaseDate(): string | null {
+  const date = getTextFromTag('.release-data-label + .release-data-info');
+
+  return location.hostname === 'us.7digital.com' ? date?.replace(/^(\d+)\/(\d+)\//, '$2/$1/') ?? null : date;
+}
+
+/**
  * Adapter configuration for the 7digital store.
  * @type {StoreAdapter}
  */
@@ -51,12 +74,12 @@ export const sevendigital: StoreAdapter = {
     const albumArtists = normalizeMainArtists([data[0].release.artist.name], albumExtraArtists);
     const albumTitle = normalizeTitle(data[0].release.title, albumExtraArtists);
     const albumLabel = data[0].release.label.name;
-    const albumReleased = normalizeReleaseDate(getTextFromTag('.release-data-label + .release-data-info'));
+    const albumReleased = normalizeReleaseDate(getReleaseDate());
     const albumTracks = data.map((track, index) => {
       const trackPosition = `${index + 1}`;
       const trackExtraArtists: ArtistCredit[] = [];
       const trackArtists = normalizeArtists(track.artist.name, trackExtraArtists);
-      const trackTitle = normalizeTitle(track.version !== '' ? `${track.title} (${track.version})` : track.title, trackExtraArtists);
+      const trackTitle = normalizeTitle(getFullTitle(track), trackExtraArtists);
       const trackDuration = normalizeDuration(track.duration);
 
       return {

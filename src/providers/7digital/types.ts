@@ -29,6 +29,6 @@ export interface SevenDigitalTrack {
   release: SevenDigitalRelease;
   artist: SevenDigitalArtist;
   title: string;
-  version: string;
+  version?: string;
   duration: string;
 }
