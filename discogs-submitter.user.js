@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.3.15
+// @version      3.3.16
 // @author       Denis G. <https://github.com/denis-g>
 // @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.
 // @license      MIT
@@ -18,11 +18,11 @@
 // @match        https://web.archive.org/web/*/*://*.bandcamp.com*/track/*
 // @match        https://*.qobuz.com/*
 // @match        https://*.junodownload.com/*
-// @match        https://web.archive.org/web/*/*://*.junodownload.com/*
+// @match        https://web.archive.org/web/*/*://*.junodownload.com*/*
 // @match        https://*.beatport.com/*
 // @match        https://*.7digital.com/artist/*/release/*
 // @match        https://bleep.com/*
-// @match        https://web.archive.org/web/*/*://bleep.com/*
+// @match        https://web.archive.org/web/*/*://bleep.com*/*
 // @match        https://*.hdtracks.com/*
 // @match        https://*.amazon.co.jp/*
 // @match        https://*.amazon.com/*
@@ -363,7 +363,7 @@
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.3.15",
+        VERSION: info?.script?.version || "3.3.16",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -1112,9 +1112,10 @@
             };
         }
     };
+    var RELEASE_URL_PATTERN = /^https:\/\/(?:[^/]+\.)?beatport\.com(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]+\/(\d+)\/?(?:[?#].*)?$/i;
     async function getData$2() {
-        const releaseId = getReleaseIdFromUrl();
-        if (!releaseId) throw new Error(`[Discogs Submitter] Release ID not found`);
+        const releaseId = unsafeWindow.location.href.match(RELEASE_URL_PATTERN)?.[1];
+        if (!releaseId) throw new Error("This is not a Beatport release page. Open a release and try again.");
         const accessToken = (await networkRequest({
             url: `https://www.beatport.com/api/auth/refresh-anon-token`,
             method: "POST",
@@ -1138,7 +1139,7 @@
     }
     var beatport = {
         id: "beatport",
-        test: matchUrls("https://*.beatport.com/*"),
+        test: (url) => RELEASE_URL_PATTERN.test(url),
         supports: { formats: [
             "WAV",
             "FLAC",
@@ -1192,7 +1193,7 @@
     };
     var bleep = {
         id: "bleep",
-        test: matchUrls("https://bleep.com/*", "https://web.archive.org/web/*/*://bleep.com/*"),
+        test: matchUrls("https://bleep.com/release/*", "https://web.archive.org/web/*/*://bleep.com*/release/*"),
         supports: { formats: [
             "WAV",
             "FLAC",
@@ -1256,7 +1257,7 @@
     };
     var hdtracks = {
         id: "hdtracks",
-        test: matchUrls("https://*.hdtracks.com/*"),
+        test: matchUrls("https://*.hdtracks.com/*#/album/*"),
         supports: { formats: ["WAV", "DSF"] },
         parse: async () => {
             const context = document.querySelector(".list-page.page-current:not(.page-swipeback-active)") || document.querySelector(".list-page.page-current");
@@ -1295,7 +1296,7 @@
     }
     var junodownload = {
         id: "junodownload",
-        test: matchUrls("https://*.junodownload.com/*", "https://web.archive.org/web/*/*://*.junodownload.com/*"),
+        test: matchUrls("https://*.junodownload.com/products/*", "https://web.archive.org/web/*/*://*.junodownload.com*/products/*"),
         supports: { formats: [
             "WAV",
             "FLAC",
@@ -1364,7 +1365,7 @@
     }
     var qobuz = {
         id: "qobuz",
-        test: matchUrls("https://*.qobuz.com/*"),
+        test: matchUrls("https://www.qobuz.com/*/album/*"),
         supports: { formats: [
             "WAV",
             "FLAC",
