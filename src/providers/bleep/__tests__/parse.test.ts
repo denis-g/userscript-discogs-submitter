@@ -26,12 +26,12 @@ describe('bleep provider', () => {
     expect(result.cover).toBe(cover);
   });
 
-  it('credits the remixer named in the release title', async () => {
-    document.body.innerHTML = '<div class="product-page"><div class="product-details"><h1 class="release-title">Album (Someone Remix)</h1></div></div>';
+  it('credits the guest named in the release title, but not the remixer', async () => {
+    document.body.innerHTML = '<div class="product-page"><div class="product-details"><h1 class="release-title">Album (feat. Artist Two) (Someone Remix)</h1></div></div>';
 
     const result = await bleep.parse();
 
-    expect(result.extraartists).toMatchObject([{ name: 'Someone', role: 'Remix' }]);
+    expect(result.extraartists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
   it('should parse release data correctly', async () => {

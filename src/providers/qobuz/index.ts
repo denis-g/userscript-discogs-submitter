@@ -1,7 +1,7 @@
 import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
 
@@ -114,7 +114,7 @@ export const qobuz: StoreAdapter = {
     const albumCover = smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, '_max$1') || null;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(getTextFromTag('.album-meta__title .artist-name'), albumExtraArtists);
-    const albumTitle = normalizeTitle(getTextFromTag('.album-meta__title .album-title'), albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(getTextFromTag('.album-meta__title .album-title'), albumExtraArtists);
     const albumLabel = getTextFromTag('.album-meta__item a[href*="/label/"]');
     const albumReleased = data?.releaseDate || null;
     const albumTracks = trackItems.map((track: Element, index: number) => {

@@ -2,7 +2,7 @@ import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
 import { normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
 import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { escapeRegExp } from '@/utils/regex';
 import { cleanString } from '@/utils/string';
@@ -264,7 +264,7 @@ export const bandcamp: StoreAdapter = {
         : getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type') || getTextFromTag('#band-name-location .title'),
       albumExtraArtists,
     );
-    const albumTitle = normalizeTitle(getTextFromTag('#name-section .trackTitle'), albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(getTextFromTag('#name-section .trackTitle'), albumExtraArtists);
     let albumTracks: TrackData[] = Array.from(document.querySelectorAll('#track_table .track_row_view')).map((track, index) => {
       const trackPosition = `${index + 1}`;
       const trackExtraArtists: ArtistCredit[] = [];

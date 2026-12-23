@@ -2,7 +2,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
 import { matchUrls } from '@/utils/url';
@@ -33,7 +33,7 @@ export const bleep: StoreAdapter = {
     const albumCover = pageCover?.replace(sizePattern, '$1b') ?? null;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(albumMainArtistsSource, albumExtraArtists);
-    const albumTitle = normalizeTitle(getTextFromTag('.product-page .product-details .release-title'), albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(getTextFromTag('.product-page .product-details .release-title'), albumExtraArtists);
     const albumLabel = getTextFromTag('.product-page .product-details .label');
     const labelNumber = getTextFromTag('.product-page .product-details .catalogue-number');
     const albumReleased = normalizeReleaseDate(getTextFromTag('.product-page .product-details .product-release-date'));

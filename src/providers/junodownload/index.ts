@@ -2,7 +2,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
 import { matchUrls } from '@/utils/url';
@@ -40,7 +40,7 @@ export const junodownload: StoreAdapter = {
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(getTextFromTag('.product-artist, #product_heading_artist', release), albumExtraArtists);
     // The link alone: the heading may hold a badge too ("EXCLUSIVE")
-    const albumTitle = normalizeTitle(getTextFromTag('.product-title a, #product_heading_title a', release), albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(getTextFromTag('.product-title a, #product_heading_title a', release), albumExtraArtists);
     const albumLabel = getTextFromTag('.product-label, #product_heading_label', release);
     const albumReleased = normalizeReleaseDate(getTextFromTag('[itemprop="datePublished"]', release));
     const isCompilation = albumArtists[0]?.name === 'Various';

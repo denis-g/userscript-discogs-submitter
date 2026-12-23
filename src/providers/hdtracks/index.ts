@@ -2,7 +2,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
 
@@ -26,7 +26,7 @@ export const hdtracks: StoreAdapter = {
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(getTextFromTag('.list-info .list-artist', context), albumExtraArtists);
     const rawTitle = getTextFromTag('.list-info .list-title h2', context);
-    const albumTitle = normalizeTitle(rawTitle, albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(rawTitle, albumExtraArtists);
     const albumLabel = getTextFromTag('.list-info .list-artist + p', context);
     const albumReleased = normalizeReleaseDate(getTextFromTag('.list-content .list-footer p:first-child', context));
     const albumTracks = Array.from((context || document).querySelectorAll('.tracks-table .list:not(.tracks-table-header) > ul > li')).map((track: Element, index: number) => {

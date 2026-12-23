@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTitle, splitArtistTitle } from '../titles';
+import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '../titles';
+
+describe('normalizeAlbumTitle', () => {
+  it.each([
+    ['Album Title (Artist One Remix)', 'Album Title (Artist One Remix)', []],
+    ['Album Title (feat. Artist One) (Artist Two Remix)', 'Album Title (Artist Two Remix)', [{ name: 'Artist One', role: 'Featuring' }]],
+    ['Album Title (Compiled by Artist One)', 'Album Title', [{ name: 'Artist One', role: 'Compiled By' }]],
+  ])('leaves the remixer to the track and keeps the other credits: %s', (rawTitle, title, credits) => {
+    const extra: any[] = [];
+
+    expect(normalizeAlbumTitle(rawTitle, extra)).toBe(title);
+    expect(extra).toEqual(credits);
+  });
+
+  it('keeps the credits found before and does not repeat them', () => {
+    const extra = [{ name: 'Artist One', role: 'Featuring' }, { name: 'Artist Two', role: 'Remix' }];
+
+    normalizeAlbumTitle('Album Title (feat. Artist One)', extra);
+
+    expect(extra).toEqual([{ name: 'Artist One', role: 'Featuring' }, { name: 'Artist Two', role: 'Remix' }]);
+  });
+});
 
 describe('normalizeTitle', () => {
   it('strips BPM from titles', () => {

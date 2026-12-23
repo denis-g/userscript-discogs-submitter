@@ -1,7 +1,7 @@
 import type { BeatportArtist, BeatportRelease, BeatportReleaseData, BeatportTrack, BeatportTracksPage } from './types';
 import type { ArtistCredit, StoreAdapter } from '@/types';
 import { extractExtraArtists, normalizeMainArtists, removeReleaseGuests } from '@/domain/normalizers/artists';
-import { normalizeTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { networkRequest } from '@/libs/network';
 import { capitalizeString, cleanString } from '@/utils/string';
 
@@ -116,7 +116,7 @@ export const beatport: StoreAdapter = {
     const smallCover = data.image.dynamic_uri?.replace('{w}', '350')?.replace('{h}', '350');
     const albumCover = data.image.uri;
     const albumExtraArtists: ArtistCredit[] = [];
-    const albumTitle = normalizeTitle(data.name, albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(data.name, albumExtraArtists);
     const albumLabel = data.label.name;
     const labelNumber = data.catalog_number;
     const albumReleased = data.publish_date;

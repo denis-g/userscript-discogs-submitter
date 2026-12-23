@@ -2,7 +2,7 @@ import type { ArtistCredit, ReleaseData, StoreAdapter, TrackData } from '@/types
 import { creditListedRemixers, normalizeArtists, normalizeMainArtists, removeReleaseGuests } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
 
@@ -31,7 +31,7 @@ function parseCurrentLayout(): ReleaseData {
   const albumThumb = getTextFromTag('[data-testid="Tile_ImageBackground"] img', null, 'src');
   const albumExtraArtists: ArtistCredit[] = [];
   const albumArtists = normalizeMainArtists(getTextFromTag('[data-testid="PageHeaderMetadata_Primary"]'), albumExtraArtists);
-  const albumTitle = normalizeTitle(getTextFromTag('[data-testid="PageHeaderMetadata_Headline"]'), albumExtraArtists);
+  const albumTitle = normalizeAlbumTitle(getTextFromTag('[data-testid="PageHeaderMetadata_Headline"]'), albumExtraArtists);
   const copyright = Array.from(document.querySelectorAll('div'))
     .find(element => element.children.length === 0 && /^\s*[℗©]/.test(element.textContent));
   const albumTracks = Array.from(document.querySelectorAll('[data-testid="ListItem,album-descriptive-row-item"]')).map((track, index) => {
@@ -75,7 +75,7 @@ function parsePreviousLayout(): ReleaseData {
   const albumCover = getTextFromTag('#main_content music-detail-header', null, 'image-src');
   const albumExtraArtists: ArtistCredit[] = [];
   const albumArtists = normalizeMainArtists(getTextFromTag('#main_content music-detail-header', null, 'primary-text'), albumExtraArtists);
-  const albumTitle = normalizeTitle(getTextFromTag('#main_content music-detail-header', null, 'headline'), albumExtraArtists);
+  const albumTitle = normalizeAlbumTitle(getTextFromTag('#main_content music-detail-header', null, 'headline'), albumExtraArtists);
   const albumLabel = stripCopyright(getTextFromTag('#main_content .music-tertiary-text'));
   let albumTracks: TrackData[] = [];
   let albumReleased = getTextFromTag('#main_content music-detail-header', null, 'tertiary-text');

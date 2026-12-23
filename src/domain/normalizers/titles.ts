@@ -50,6 +50,32 @@ export function normalizeTitle(rawTitle: string | null | undefined, extraArtists
 }
 
 /**
+ * Cleans the title of a release and collects its credits, except the remixer: a remix is credited
+ * on its track, and a release named after it does not repeat the credit.
+ *
+ * @param rawTitle - The original title of the release.
+ * @param extraArtists - Array to collect the credits of the release.
+ * @returns Cleaned and formatted title.
+ *
+ * @example
+ * ```typescript
+ * const credits = [];
+ * const title = normalizeAlbumTitle('Album Title (feat. Artist One) (Artist Two Remix)', credits);
+ * // title: "Album Title (Artist Two Remix)"
+ * // credits: [{name: "Artist One", role: "Featuring"}]
+ * ```
+ */
+export function normalizeAlbumTitle(rawTitle: string | null | undefined, extraArtists: ArtistCredit[]): string {
+  const titleCredits: ArtistCredit[] = [];
+  const title = normalizeTitle(rawTitle, titleCredits);
+
+  extraArtists.push(...titleCredits.filter(({ name, role }) => role !== 'Remix'
+    && !extraArtists.some(existing => existing.name === name && existing.role === role)));
+
+  return title;
+}
+
+/**
  * Result of splitting a composite title into its artist and title components.
  */
 export interface SplitArtistTitleResult {

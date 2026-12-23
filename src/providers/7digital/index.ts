@@ -3,7 +3,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle } from '@/domain/normalizers/titles';
+import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { networkRequest } from '@/libs/network';
 import { getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
@@ -72,7 +72,7 @@ export const sevendigital: StoreAdapter = {
     const albumCover = data[0].release.image;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists([data[0].release.artist.name], albumExtraArtists);
-    const albumTitle = normalizeTitle(data[0].release.title, albumExtraArtists);
+    const albumTitle = normalizeAlbumTitle(data[0].release.title, albumExtraArtists);
     const albumLabel = data[0].release.label.name;
     const albumReleased = normalizeReleaseDate(getReleaseDate());
     const albumTracks = data.map((track, index) => {

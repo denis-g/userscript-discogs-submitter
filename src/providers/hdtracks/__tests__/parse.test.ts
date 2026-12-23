@@ -11,17 +11,17 @@ describe('hdtracks provider', () => {
     expect(hdtracks.test(url)).toBe(expected);
   });
 
-  it('credits the remixer named in the release title', async () => {
+  it('credits the guest named in the release title, but not the remixer', async () => {
     document.body.innerHTML = `
       <div class="list-page page-current">
-        <div class="list-info"><div class="list-title"><h2>Album (Someone Remix)</h2></div></div>
+        <div class="list-info"><div class="list-title"><h2>Album (feat. Artist Two) (Someone Remix)</h2></div></div>
         <div class="tracks-table"><div class="list"><ul><li><div class="item-cell title">Track</div></li></ul></div></div>
       </div>
     `;
 
     const result = await hdtracks.parse();
 
-    expect(result.extraartists).toMatchObject([{ name: 'Someone', role: 'Remix' }]);
+    expect(result.extraartists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
   it('fails while the page has no album yet instead of giving an empty release', async () => {
