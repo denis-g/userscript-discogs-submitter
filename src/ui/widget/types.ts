@@ -11,7 +11,7 @@ import type { DiscogsPayload, ReleaseData, StoreAdapter } from '@/types';
  * - `currentDigitalStore`: active provider adapter; null between sessions.
  * - `originalData`: the immutable result of `store.parse()`; used as the restore-to baseline.
  * - `editedData`: mutated copy of `originalData`; what the preview renders and what gets submitted.
- * - `currentPayload`: last `DiscogsMapper.mapToPayload(...)` output cached for debug copy/submit.
+ * - `currentPayload`: last `mapToPayload(...)` output cached for debug copy/submit.
  * - `selectedFormat` / `selectedDescriptions` / `formatText`: UI-driven format choices that feed
  *   into the next `mapToPayload` call.
  */

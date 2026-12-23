@@ -1,6 +1,6 @@
 import { USERSCRIPT } from '@/config';
 import { renderTemplate } from '@/libs/template';
-import { bindActivation } from '@/utils/dom';
+import { bindActivation, getRequiredElement } from '@/utils/dom';
 import template from './template.html?raw';
 
 /**
@@ -22,25 +22,21 @@ export interface HeaderHooks {
  * activation handlers on the new buttons.
  */
 export class HeaderController {
-  private readonly slot: HTMLElement | null;
+  private readonly slot: HTMLElement;
   private readonly hooks: HeaderHooks;
   private readonly getThumb: () => string | null | undefined;
-
-  private buttonToLeft: HTMLElement | null = null;
-  private buttonToRight: HTMLElement | null = null;
-  private buttonClose: HTMLElement | null = null;
 
   /**
    * @param slot - The `.discogs-submitter__header` element in the widget shell.
    * @param hooks - Callbacks invoked when header buttons are activated.
    * @param getThumb - Lazy getter for the active release thumbnail; read on every refresh.
    */
-  constructor(slot: HTMLElement | null, hooks: HeaderHooks, getThumb: () => string | null | undefined) {
+  constructor(slot: HTMLElement, hooks: HeaderHooks, getThumb: () => string | null | undefined) {
     this.slot = slot;
     this.hooks = hooks;
     this.getThumb = getThumb;
 
-    this.refresh();
+    this.updateCover();
   }
 
   /**
@@ -48,14 +44,6 @@ export class HeaderController {
    * Idempotent — safe to call repeatedly as `editedData.thumb` changes.
    */
   public updateCover(): void {
-    this.refresh();
-  }
-
-  private refresh(): void {
-    if (!this.slot) {
-      return;
-    }
-
     renderTemplate(
       template,
       {
@@ -66,12 +54,8 @@ export class HeaderController {
       { replace: true },
     );
 
-    this.buttonToLeft = this.slot.querySelector('.discogs-submitter__button.is-to-left');
-    this.buttonToRight = this.slot.querySelector('.discogs-submitter__button.is-to-right');
-    this.buttonClose = this.slot.querySelector('.discogs-submitter__button.is-close');
-
-    bindActivation(this.buttonToLeft, () => this.hooks.onPositionChange?.('left'));
-    bindActivation(this.buttonToRight, () => this.hooks.onPositionChange?.('right'));
-    bindActivation(this.buttonClose, () => this.hooks.onClose?.());
+    bindActivation(getRequiredElement(this.slot, '.discogs-submitter__button.is-to-left'), () => this.hooks.onPositionChange?.('left'));
+    bindActivation(getRequiredElement(this.slot, '.discogs-submitter__button.is-to-right'), () => this.hooks.onPositionChange?.('right'));
+    bindActivation(getRequiredElement(this.slot, '.discogs-submitter__button.is-close'), () => this.hooks.onClose?.());
   }
 }

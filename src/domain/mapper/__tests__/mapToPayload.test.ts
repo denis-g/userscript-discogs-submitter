@@ -1,6 +1,6 @@
 import type { ReleaseData } from '@/types';
 import { describe, expect, it } from 'vitest';
-import { DiscogsMapper } from '..';
+import { mapToPayload } from '..';
 
 const SOURCE_URL = 'https://example.bandcamp.com/album/x';
 
@@ -21,10 +21,10 @@ function makeRelease(overrides: Partial<ReleaseData> = {}): ReleaseData {
   };
 }
 
-describe('discogsMapper.mapToPayload', () => {
+describe('mapToPayload', () => {
   describe('shape', () => {
     it('returns _previewObject, full_data (stringified), and sub_notes', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease(), SOURCE_URL);
+      const payload = mapToPayload(makeRelease(), SOURCE_URL);
 
       expect(payload._previewObject).toBeTruthy();
       expect(payload.full_data).toBe(JSON.stringify(payload._previewObject));
@@ -32,7 +32,7 @@ describe('discogsMapper.mapToPayload', () => {
     });
 
     it('wraps the label and catalog number into a single labels entry', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ label: 'Acme', number: 'AC-1' }), SOURCE_URL);
+      const payload = mapToPayload(makeRelease({ label: 'Acme', number: 'AC-1' }), SOURCE_URL);
 
       expect(payload._previewObject.labels).toEqual([{ name: 'Acme', catno: 'AC-1' }]);
     });
@@ -43,7 +43,7 @@ describe('discogsMapper.mapToPayload', () => {
         { pos: '2', artists: [], extraartists: [], title: 'b', duration: '1:00' },
         { pos: '3', artists: [], extraartists: [], title: 'c', duration: '1:00' },
       ];
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ tracks }), SOURCE_URL);
+      const payload = mapToPayload(makeRelease({ tracks }), SOURCE_URL);
 
       expect(payload._previewObject.format).toHaveLength(1);
       expect(payload._previewObject.format[0].name).toBe('File');
@@ -60,7 +60,7 @@ describe('discogsMapper.mapToPayload', () => {
           { pos: '2', artists: [{ name: 'Shared', join: ',' }], extraartists: [], title: 'b', duration: '1:00' },
         ],
       });
-      const payload = DiscogsMapper.mapToPayload(release, SOURCE_URL);
+      const payload = mapToPayload(release, SOURCE_URL);
 
       expect(payload._previewObject.artists).toEqual([{ name: 'Shared', join: ',' }]);
     });
@@ -73,7 +73,7 @@ describe('discogsMapper.mapToPayload', () => {
           { pos: '2', artists: [{ name: 'Artist', join: ',' }], extraartists: [], title: 'b', duration: '1:00' },
         ],
       });
-      const payload = DiscogsMapper.mapToPayload(release, SOURCE_URL);
+      const payload = mapToPayload(release, SOURCE_URL);
 
       expect(payload._previewObject.tracks.every(track => track.artists.length === 0)).toBe(true);
     });
@@ -86,7 +86,7 @@ describe('discogsMapper.mapToPayload', () => {
           { pos: '2', artists: [{ name: 'Artist B', join: ',' }], extraartists: [], title: 'b', duration: '1:00' },
         ],
       });
-      const payload = DiscogsMapper.mapToPayload(release, SOURCE_URL);
+      const payload = mapToPayload(release, SOURCE_URL);
 
       expect(payload._previewObject.tracks[0].artists[0].name).toBe('Artist A');
       expect(payload._previewObject.tracks[1].artists[0].name).toBe('Artist B');
@@ -102,7 +102,7 @@ describe('discogsMapper.mapToPayload', () => {
           { pos: '4', artists: [{ name: 'D', join: ',' }], extraartists: [], title: 't4', duration: '1:00' },
         ],
       });
-      const payload = DiscogsMapper.mapToPayload(release, SOURCE_URL);
+      const payload = mapToPayload(release, SOURCE_URL);
 
       expect(payload._previewObject.artists).toEqual([{ name: 'Various', join: ',' }]);
     });
@@ -110,13 +110,13 @@ describe('discogsMapper.mapToPayload', () => {
 
   describe('label fallback', () => {
     it('uses "Not On Label" when data.label is null', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ label: null }), SOURCE_URL);
+      const payload = mapToPayload(makeRelease({ label: null }), SOURCE_URL);
 
       expect(payload._previewObject.labels[0].name).toBe('Not On Label');
     });
 
     it('uses "none" as catno when data.number is missing', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ number: null }), SOURCE_URL);
+      const payload = mapToPayload(makeRelease({ number: null }), SOURCE_URL);
 
       expect(payload._previewObject.labels[0].catno).toBe('none');
     });
@@ -124,19 +124,19 @@ describe('discogsMapper.mapToPayload', () => {
 
   describe('format options', () => {
     it('auto-fills "320 kbps" when format is MP3 and formatText is empty', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease(), SOURCE_URL, { format: 'MP3' });
+      const payload = mapToPayload(makeRelease(), SOURCE_URL, { format: 'MP3' });
 
       expect(payload._previewObject.format[0].text).toBe('320 kbps');
     });
 
     it('preserves a caller-supplied formatText over the MP3 default', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease(), SOURCE_URL, { format: 'MP3', formatText: '192 kbps' });
+      const payload = mapToPayload(makeRelease(), SOURCE_URL, { format: 'MP3', formatText: '192 kbps' });
 
       expect(payload._previewObject.format[0].text).toBe('192 kbps');
     });
 
     it('includes the format and provided descriptions in `desc`', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease(), SOURCE_URL, { format: 'WAV', descriptions: ['EP', 'Limited Edition'] });
+      const payload = mapToPayload(makeRelease(), SOURCE_URL, { format: 'WAV', descriptions: ['EP', 'Limited Edition'] });
 
       expect(payload._previewObject.format[0].desc).toEqual(['WAV', 'EP', 'Limited Edition']);
     });
@@ -151,7 +151,7 @@ describe('discogsMapper.mapToPayload', () => {
           { pos: '2', artists: [], extraartists: [], title: 'b', duration: '1:00', bpm: 140 },
         ],
       });
-      const payload = DiscogsMapper.mapToPayload(release, SOURCE_URL);
+      const payload = mapToPayload(release, SOURCE_URL);
 
       expect(payload._previewObject.notes).toContain('BPM\'s:');
       expect(payload._previewObject.notes).toContain('1: 128');
@@ -159,7 +159,7 @@ describe('discogsMapper.mapToPayload', () => {
     });
 
     it('falls back to a default submissionNotes containing the source URL', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ submissionNotes: undefined }), SOURCE_URL);
+      const payload = mapToPayload(makeRelease({ submissionNotes: undefined }), SOURCE_URL);
 
       expect(payload._previewObject.submissionNotes).toContain(SOURCE_URL);
     });
@@ -167,13 +167,13 @@ describe('discogsMapper.mapToPayload', () => {
 
   describe('country', () => {
     it('uses the option override over data.country', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ country: 'US' }), SOURCE_URL, { country: 'UK' });
+      const payload = mapToPayload(makeRelease({ country: 'US' }), SOURCE_URL, { country: 'UK' });
 
       expect(payload._previewObject.country).toBe('UK');
     });
 
     it('falls back to "Worldwide" when both option and data lack a country', () => {
-      const payload = DiscogsMapper.mapToPayload(makeRelease({ country: null }), SOURCE_URL);
+      const payload = mapToPayload(makeRelease({ country: null }), SOURCE_URL);
 
       expect(payload._previewObject.country).toBe('Worldwide');
     });

@@ -1,4 +1,5 @@
 import { renderTemplate } from '@/libs/template';
+import { getRequiredElement } from '@/utils/dom';
 import templateItem from './template-item.html?raw';
 import template from './template.html?raw';
 
@@ -13,175 +14,146 @@ import template from './template.html?raw';
  * ```
  */
 export class Select {
-  /** Tracks enhanced select elements without stashing the instance on the DOM node itself. */
-  private static readonly instances = new WeakMap<HTMLSelectElement, Select>();
-  private readonly ui: Record<string, HTMLElement | null> = {};
-  private readonly state = {
-    isOpen: false,
-    isBusy: false,
-    isMultiple: false,
-  };
+  /** Select elements that already have the custom UI. */
+  private static readonly enhanced = new WeakSet<HTMLSelectElement>();
+
+  private readonly isMultiple: boolean;
+  private readonly placeholderText: string;
+
+  private readonly container: HTMLElement;
+  private readonly label: HTMLElement;
+  private readonly list: HTMLElement;
+  private readonly placeholder: HTMLElement;
+  /** Counter of the further selected options; only a multiple select has it. */
+  private readonly count: HTMLElement | null;
+
+  private isOpen = false;
 
   constructor(private readonly select: HTMLSelectElement) {
-    this.state.isMultiple = select.multiple;
+    this.isMultiple = select.multiple;
+    this.placeholderText = select.dataset.placeholder || (this.isMultiple ? 'Select options...' : 'Select an option...');
 
-    this.buildUI().then(() => {
-      this.bindEvents();
-      this.refresh();
-    });
-
-    // Mark as initialized
-    Select.instances.set(this.select, this);
-  }
-
-  /**
-   * Constructs the custom UI based on the template.
-   */
-  private async buildUI(): Promise<void> {
-    const placeholder = this.select.dataset.placeholder || (this.state.isMultiple ? 'Select options...' : 'Select an option...');
-    const containerClass = `${this.state.isMultiple ? 'is-multiple' : 'is-single'}`;
-    const data = {
-      containerClass,
-      placeholder,
-      count: '',
-      isMultiple: this.state.isMultiple,
-    };
     const wrapper = document.createElement('div');
 
-    renderTemplate(template, data, wrapper);
+    renderTemplate(template, {
+      containerClass: this.isMultiple ? 'is-multiple' : 'is-single',
+      placeholder: this.placeholderText,
+      count: '',
+      isMultiple: this.isMultiple,
+    }, wrapper);
 
-    const container = wrapper.firstElementChild as HTMLElement;
+    this.container = wrapper.firstElementChild as HTMLElement;
+    this.label = getRequiredElement(this.container, '.discogs-submitter__select__label');
+    this.list = getRequiredElement(this.container, '.discogs-submitter__select__list');
+    this.placeholder = getRequiredElement(this.container, '.discogs-submitter__select__placeholder');
+    this.count = this.container.querySelector('.discogs-submitter__select__count');
 
-    if (!container) {
-      return;
-    }
+    // The original select stays inside the custom UI, hidden, and keeps the value
+    select.setAttribute('hidden', 'true');
+    select.before(this.container);
+    this.container.appendChild(select);
 
-    this.ui.container = container;
-    this.ui.active = container.querySelector('.discogs-submitter__select__label');
-    this.ui.list = container.querySelector('.discogs-submitter__select__list');
-    this.ui.placeholder = container.querySelector('.discogs-submitter__select__placeholder');
-    this.ui.count = container.querySelector('.discogs-submitter__select__count');
+    this.bindEvents();
+    this.refresh();
 
-    // Hide original select and insert container
-    this.select.setAttribute('hidden', 'true');
-    this.select.parentElement?.insertBefore(container, this.select);
-
-    container.appendChild(this.select);
+    Select.enhanced.add(select);
   }
 
   /**
    * Refreshes the custom UI to match the current state of the underlying select element.
    */
-  public async refresh(): Promise<void> {
-    if (!this.ui.active || !this.ui.list) {
-      return;
+  private refresh(): void {
+    this.list.innerHTML = '';
+
+    for (const option of this.select.options) {
+      renderTemplate(templateItem, {
+        value: option.value,
+        text: option.text,
+        isSelected: option.selected,
+        isMultiple: this.isMultiple,
+        itemClass: option.selected ? 'is-selected' : '',
+      }, this.list);
     }
 
-    this.ui.list.innerHTML = '';
-
-    const options = Array.from(this.select.options);
-    const selectedOptions = options.filter(option => option.selected);
-
-    for (const option of options) {
-      await this.addListItem(option.value, option.text, option.selected);
-    }
-
-    this.updateLabel(selectedOptions);
+    this.updateLabel();
   }
 
-  private updateLabel(selectedOptions: HTMLOptionElement[]): void {
-    if (!this.ui.placeholder) {
-      return;
-    }
+  private updateLabel(): void {
+    const selectedOptions = Array.from(this.select.options).filter(option => option.selected);
 
-    const count = selectedOptions.length;
+    this.placeholder.textContent = selectedOptions[0]?.text ?? this.placeholderText;
+    this.placeholder.classList.toggle('is-selected', selectedOptions.length > 0);
 
-    if (count === 0) {
-      if (this.ui.count) {
-        this.ui.count.textContent = '';
-      }
-
-      this.ui.placeholder.textContent = this.select.dataset.placeholder || (this.state.isMultiple ? 'Select options...' : 'Select an option...');
-
-      this.ui.placeholder.classList.remove('is-selected');
-    }
-    else if (count === 1) {
-      if (this.ui.count) {
-        this.ui.count.textContent = '';
-      }
-
-      this.ui.placeholder.textContent = selectedOptions[0].text;
-
-      this.ui.placeholder.classList.add('is-selected');
-    }
-    else {
-      if (this.ui.count) {
-        this.ui.count.textContent = `+${count - 1}`;
-      }
-
-      this.ui.placeholder.textContent = selectedOptions[0].text;
-
-      this.ui.placeholder.classList.add('is-selected');
+    if (this.count) {
+      this.count.textContent = selectedOptions.length > 1 ? `+${selectedOptions.length - 1}` : '';
     }
   }
 
   private bindEvents(): void {
-    if (!this.ui.container || !this.ui.active || !this.ui.list) {
-      return;
-    }
+    this.list.addEventListener('click', (event) => {
+      const item = (event.target as HTMLElement).closest<HTMLElement>('.discogs-submitter__select__list__item');
 
-    this.ui.list.addEventListener('click', (event) => {
-      const item = (event.target as HTMLElement).closest('.discogs-submitter__select__list__item') as HTMLElement;
-
-      if (!item || this.state.isBusy) {
-        return;
+      if (item) {
+        this.selectOption(item);
       }
-
-      this.selectOption(item);
     });
 
-    this.ui.active.addEventListener('click', (event) => {
+    this.label.addEventListener('click', (event) => {
       const arrow = (event.target as HTMLElement).closest('.discogs-submitter__select__arrow');
       const placeholder = (event.target as HTMLElement).closest('.discogs-submitter__select__placeholder');
 
-      if (arrow || placeholder || event.target === this.ui.active) {
+      if (arrow || placeholder || event.target === this.label) {
         this.toggleDropdown();
       }
     });
 
     // Keyboard activation on the combobox trigger (Enter/Space) — pairs with click for parity
-    this.ui.active.addEventListener('keydown', (event) => {
+    this.label.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         this.toggleDropdown();
       }
-      else if (event.key === 'Escape' && this.state.isOpen) {
+      else if (event.key === 'Escape' && this.isOpen) {
         event.preventDefault();
-        this.closeDropdown();
-      }
-    });
-
-    // Close on click outside
-    document.addEventListener('click', (event) => {
-      if (this.ui.container && !this.ui.container.contains(event.target as Node)) {
         this.closeDropdown();
       }
     });
   }
 
   private toggleDropdown(): void {
-    this.state.isOpen = !this.state.isOpen;
+    if (this.isOpen) {
+      this.closeDropdown();
+    }
+    else {
+      this.openDropdown();
+    }
+  }
 
-    this.ui.container?.classList.toggle('is-open', this.state.isOpen);
-    this.ui.active?.setAttribute('aria-expanded', String(this.state.isOpen));
+  private openDropdown(): void {
+    this.isOpen = true;
+
+    this.container.classList.add('is-open');
+    this.label.setAttribute('aria-expanded', 'true');
+
+    // Bound only while open: every preview render replaces the selects, and a permanent listener
+    // would keep each old one alive. One replaced while open is released by the next click.
+    document.addEventListener('click', this.handleOutsideClick);
   }
 
   private closeDropdown(): void {
-    this.state.isOpen = false;
+    this.isOpen = false;
 
-    this.ui.container?.classList.remove('is-open');
-    this.ui.active?.setAttribute('aria-expanded', 'false');
+    this.container.classList.remove('is-open');
+    this.label.setAttribute('aria-expanded', 'false');
+
+    document.removeEventListener('click', this.handleOutsideClick);
   }
+
+  private readonly handleOutsideClick = (event: MouseEvent): void => {
+    if (!this.container.contains(event.target as Node)) {
+      this.closeDropdown();
+    }
+  };
 
   private selectOption(item: HTMLElement): void {
     const value = item.dataset.value ?? '';
@@ -191,11 +163,8 @@ export class Select {
       return;
     }
 
-    if (this.state.isMultiple) {
+    if (this.isMultiple) {
       option.selected = !option.selected;
-
-      this.refresh();
-      this.triggerChange();
     }
     else {
       // Unselect others for single mode
@@ -206,55 +175,20 @@ export class Select {
       option.selected = true;
 
       this.closeDropdown();
-      this.refresh();
-      this.triggerChange();
-    }
-  }
-
-  private async addListItem(value: string, text: string, isSelected: boolean): Promise<void> {
-    if (!this.ui.list) {
-      return;
     }
 
-    const itemClass = `${isSelected ? 'is-selected' : ''}`;
-    const data = {
-      value,
-      text,
-      isSelected,
-      isMultiple: this.state.isMultiple,
-      itemClass,
-    };
-
-    renderTemplate(templateItem, data, this.ui.list);
-  }
-
-  private triggerChange(): void {
-    const event = new Event('change', { bubbles: true });
-
-    this.select.dispatchEvent(event);
+    this.refresh();
+    this.select.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   /**
-   * Helper to initialize the component on a select element.
+   * Helper to initialize the component on a select element. An already enhanced one is skipped.
    *
-   * @param select - The native select element to enhance, or `null` to no-op.
-   * @param force - When `true`, refreshes an already-initialized instance instead of skipping it.
+   * @param select - The native select element to enhance.
    */
-  public static init(select: HTMLSelectElement | null, force: boolean = false): void {
-    if (!select) {
-      return;
+  public static init(select: HTMLSelectElement): void {
+    if (!Select.enhanced.has(select)) {
+      void new Select(select);
     }
-
-    const instance = Select.instances.get(select);
-
-    if (instance) {
-      if (force) {
-        void instance.refresh();
-      }
-
-      return;
-    }
-
-    void new Select(select);
   }
 }

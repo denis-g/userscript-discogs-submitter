@@ -1,7 +1,7 @@
 import type { StatusKind } from '../types';
 import type { StoreAdapter } from '@/types';
 import { renderTemplate } from '@/libs/template';
-import { bindActivation } from '@/utils/dom';
+import { bindActivation, getRequiredElement } from '@/utils/dom';
 import template from './template.html?raw';
 
 /**
@@ -14,33 +14,31 @@ import template from './template.html?raw';
  * caches references to the inner text + debug button elements.
  */
 export class StatusController {
-  private readonly statusElement: HTMLElement | null;
+  private readonly statusElement: HTMLElement;
   private readonly getStore: () => StoreAdapter | null;
   private readonly hasParsedData: () => boolean;
 
-  private textElement: HTMLElement | null = null;
-  private debugButton: HTMLElement | null = null;
+  private readonly textElement: HTMLElement;
+  private readonly debugButton: HTMLElement;
 
   /**
    * @param statusElement - The `.discogs-submitter__status` slot in the widget shell.
    * @param getStore - Lazy getter for the currently-detected store adapter (drives store-specific warnings).
    * @param hasParsedData - Lazy probe for whether a parse already produced data (gates restoreReady).
    */
-  constructor(statusElement: HTMLElement | null, getStore: () => StoreAdapter | null, hasParsedData: () => boolean) {
+  constructor(statusElement: HTMLElement, getStore: () => StoreAdapter | null, hasParsedData: () => boolean) {
     this.statusElement = statusElement;
     this.getStore = getStore;
     this.hasParsedData = hasParsedData;
 
-    if (this.statusElement) {
-      // Live-region semantics live on the slot itself so screen readers announce updates
-      this.statusElement.setAttribute('role', 'status');
-      this.statusElement.setAttribute('aria-live', 'polite');
+    // Live-region semantics live on the slot itself so screen readers announce updates
+    this.statusElement.setAttribute('role', 'status');
+    this.statusElement.setAttribute('aria-live', 'polite');
 
-      renderTemplate(template, {}, this.statusElement, { replace: true });
+    renderTemplate(template, {}, this.statusElement, { replace: true });
 
-      this.textElement = this.statusElement.querySelector('.discogs-submitter__status__text');
-      this.debugButton = this.statusElement.querySelector('.discogs-submitter__button.is-debug');
-    }
+    this.textElement = getRequiredElement(this.statusElement, '.discogs-submitter__status__text');
+    this.debugButton = getRequiredElement(this.statusElement, '.discogs-submitter__button.is-debug');
   }
 
   /**
@@ -55,22 +53,16 @@ export class StatusController {
    * @param kind - Semantic kind that drives styling and debug button visibility.
    */
   public set(message: string, kind: StatusKind = 'info'): void {
-    if (this.textElement) {
-      this.textElement.innerHTML = message;
-    }
+    this.textElement.innerHTML = message;
 
-    if (this.statusElement) {
-      this.statusElement.classList.remove('is-error', 'is-success', 'is-info', 'is-warning');
-      this.statusElement.classList.add(`is-${kind}`);
-    }
+    this.statusElement.classList.remove('is-error', 'is-success', 'is-info', 'is-warning');
+    this.statusElement.classList.add(`is-${kind}`);
 
-    if (this.debugButton) {
-      if (kind === 'error' || kind === 'success') {
-        this.debugButton.removeAttribute('hidden');
-      }
-      else {
-        this.debugButton.setAttribute('hidden', 'true');
-      }
+    if (kind === 'error' || kind === 'success') {
+      this.debugButton.removeAttribute('hidden');
+    }
+    else {
+      this.debugButton.setAttribute('hidden', 'true');
     }
   }
 
@@ -105,9 +97,7 @@ export class StatusController {
    * @param json - The full preview payload serialized as a string.
    */
   public setRawJson(json: string): void {
-    if (this.statusElement) {
-      this.statusElement.dataset.rawJson = json;
-    }
+    this.statusElement.dataset.rawJson = json;
   }
 
   /**
@@ -116,18 +106,14 @@ export class StatusController {
    * @param trace - The full error trace block (multiline string).
    */
   public setRawError(trace: string): void {
-    if (this.statusElement) {
-      this.statusElement.dataset.rawJson = trace;
-    }
+    this.statusElement.dataset.rawJson = trace;
   }
 
   /**
    * Clears any stored debug payload from the status element.
    */
   public clearRawJson(): void {
-    if (this.statusElement) {
-      delete this.statusElement.dataset.rawJson;
-    }
+    delete this.statusElement.dataset.rawJson;
   }
 
   /**
@@ -136,7 +122,7 @@ export class StatusController {
    * @returns The raw JSON or error trace string, or null when nothing is stored.
    */
   public getRawJson(): string | null {
-    return this.statusElement?.dataset.rawJson ?? null;
+    return this.statusElement.dataset.rawJson ?? null;
   }
 
   /**
@@ -147,7 +133,7 @@ export class StatusController {
    * @param isActive - Whether to apply or remove the class.
    */
   public setDebugFeedback(className: string, isActive: boolean): void {
-    this.debugButton?.classList.toggle(className, isActive);
+    this.debugButton.classList.toggle(className, isActive);
   }
 
   /**

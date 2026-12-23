@@ -1,4 +1,5 @@
 import { USERSCRIPT } from '@/config';
+import { injectStyle } from '@/utils/dom';
 
 /**
  * Aggregated CSS payload built from every file in `src/assets/styles/`. Auto-discovered via
@@ -15,66 +16,37 @@ const GLOBAL_STYLES_ID = `${USERSCRIPT.ID}-styles`;
 const PROVIDER_STYLES_ID_PREFIX = `${USERSCRIPT.ID}-styles-`;
 
 /**
- * Manages the truly-global page-wide `<style>` element (CSS variables, reset, shared
- * inputs/buttons) and the per-provider stylesheets that swap in and out as the user
- * navigates between supported stores. Component-specific CSS (widget, inject-button,
- * select) is owned and injected by the components themselves.
+ * Injects the styles every part of the UI shares: variables, reset, inputs, buttons.
+ * The widget and the inject button inject their own styles.
  */
-export class StylesInjector {
-  /**
-   * Injects the global stylesheet (variables, reset, inputs, buttons) into `<head>`
-   * as a single `<style>` element. Idempotent.
-   */
-  public injectGlobal(): void {
-    if (document.getElementById(GLOBAL_STYLES_ID)) {
-      return;
-    }
+export function injectGlobalStyles(): void {
+  injectStyle(GLOBAL_STYLES_ID, GLOBAL_CSS);
+}
 
-    const style = document.createElement('style');
+/**
+ * Injects the styles of the given store and removes those of any other store.
+ *
+ * @param storeId - The active store id.
+ * @param css - The CSS of the store, typically from `DigitalStoreRegistry.getStyles`.
+ */
+export function injectProviderStyles(storeId: string, css: string | undefined): void {
+  const styleId = `${PROVIDER_STYLES_ID_PREFIX}${storeId}`;
 
-    style.id = GLOBAL_STYLES_ID;
-    style.textContent = GLOBAL_CSS;
-
-    document.head.appendChild(style);
+  if (document.getElementById(styleId)) {
+    return;
   }
 
-  /**
-   * Injects the given store's provider-specific CSS as a scoped `<style>` tag.
-   * If a tag for this store is already present, the call is a no-op. Any previously-injected
-   * provider stylesheet for a different store is removed first.
-   *
-   * @param storeId - The active store id (matches `<style>` id suffix).
-   * @param css - The inline CSS payload, typically obtained from `DigitalStoreRegistry.getStyles`.
-   */
-  public injectProvider(storeId: string, css: string | undefined): void {
-    const styleId = `${PROVIDER_STYLES_ID_PREFIX}${storeId}`;
+  removeProviderStyles();
 
-    if (document.getElementById(styleId)) {
-      return;
-    }
-
-    this.cleanupProvider();
-
-    if (!css) {
-      return;
-    }
-
-    const style = document.createElement('style');
-
-    style.id = styleId;
-    style.textContent = css;
-
-    document.head.appendChild(style);
+  if (css) {
+    injectStyle(styleId, css);
   }
+}
 
-  /**
-   * Removes every provider-specific `<style>` tag injected by `injectProvider`.
-   * The global stylesheet (id `${USERSCRIPT.ID}-styles`) is untouched because the
-   * selector requires the trailing hyphen.
-   */
-  public cleanupProvider(): void {
-    const selector = `style[id^="${PROVIDER_STYLES_ID_PREFIX}"]`;
-
-    document.querySelectorAll(selector).forEach(element => element.remove());
-  }
+/**
+ * Removes the styles added by `injectProviderStyles`. The global ones stay: their id has no
+ * trailing hyphen.
+ */
+export function removeProviderStyles(): void {
+  document.querySelectorAll(`style[id^="${PROVIDER_STYLES_ID_PREFIX}"]`).forEach(element => element.remove());
 }

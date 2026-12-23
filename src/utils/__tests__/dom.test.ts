@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { bindActivation, getManyTextFromTags, getTextFromTag, getVisibleText } from '../dom';
+import { bindActivation, getManyTextFromTags, getRequiredElement, getTextFromTag, getVisibleText } from '../dom';
 
 describe('dom utilities', () => {
   describe('getTextFromTag', () => {
@@ -97,11 +97,11 @@ describe('dom utilities', () => {
     it('fires the handler on click', () => {
       document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
 
-      const element = document.querySelector<HTMLElement>('#target');
+      const element = getRequiredElement(document, '#target');
       const handler = vi.fn();
 
       bindActivation(element, handler);
-      element?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
       expect(handler).toHaveBeenCalledTimes(1);
     });
@@ -109,11 +109,11 @@ describe('dom utilities', () => {
     it('fires the handler on Enter keydown', () => {
       document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
 
-      const element = document.querySelector<HTMLElement>('#target');
+      const element = getRequiredElement(document, '#target');
       const handler = vi.fn();
 
       bindActivation(element, handler);
-      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
       expect(handler).toHaveBeenCalledTimes(1);
     });
@@ -121,11 +121,11 @@ describe('dom utilities', () => {
     it('fires the handler on Space keydown', () => {
       document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
 
-      const element = document.querySelector<HTMLElement>('#target');
+      const element = getRequiredElement(document, '#target');
       const handler = vi.fn();
 
       bindActivation(element, handler);
-      element?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 
       expect(handler).toHaveBeenCalledTimes(1);
     });
@@ -133,12 +133,12 @@ describe('dom utilities', () => {
     it('fires once while Enter is held down', () => {
       document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
 
-      const element = document.querySelector<HTMLElement>('#target');
+      const element = getRequiredElement(document, '#target');
       const handler = vi.fn();
 
       bindActivation(element, handler);
-      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }));
 
       expect(handler).toHaveBeenCalledTimes(1);
     });
@@ -146,21 +146,23 @@ describe('dom utilities', () => {
     it('does not fire on other keys (e.g. Tab, Escape)', () => {
       document.body.innerHTML = '<div id="target" role="button" tabindex="0"></div>';
 
-      const element = document.querySelector<HTMLElement>('#target');
+      const element = getRequiredElement(document, '#target');
       const handler = vi.fn();
 
       bindActivation(element, handler);
-      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-      element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
       expect(handler).not.toHaveBeenCalled();
     });
+  });
 
-    it('is a no-op when element is null', () => {
-      const handler = vi.fn();
+  describe('getRequiredElement', () => {
+    it('names the selector of an element the template does not have', () => {
+      document.body.innerHTML = '<div class="footer"></div>';
 
-      expect(() => bindActivation(null, handler)).not.toThrow();
-      expect(handler).not.toHaveBeenCalled();
+      expect(getRequiredElement(document.body, '.footer').className).toBe('footer');
+      expect(() => getRequiredElement(document.body, '.header')).toThrow('.header');
     });
   });
 });

@@ -149,18 +149,6 @@ describe('renderTemplate', () => {
     expect(link.classList.contains('extra')).toBe(true);
   });
 
-  it('handles data-style directive', () => {
-    const template = '<div data-style="color:textColor|display:noneIfFalse">Text</div>';
-    const data = { textColor: 'red', noneIfFalse: 'block' };
-
-    renderTemplate(template, data, container);
-
-    const div = container.querySelector('div')!;
-
-    expect(div.style.color).toBe('red');
-    expect(div.style.display).toBe('block');
-  });
-
   it('handles data-text directive', () => {
     const template = '<span data-text="content">Fallback</span>';
     const data = { content: 'Dynamic Text' };
@@ -191,25 +179,6 @@ describe('renderTemplate', () => {
 
     renderTemplate(template, {}, container);
     expect(container.innerHTML).toBe('<div class="wrapper">Inner Content</div>');
-  });
-
-  it('handles data-event directive', () => {
-    const template = '<button data-event="click:onClick">Click</button>';
-    let clicked = false;
-    const events = {
-      onClick: () => { clicked = true; },
-    };
-
-    renderTemplate(template, {}, container, { events });
-    container.querySelector('button')?.click();
-    expect(clicked).toBe(true);
-    expect(container.querySelector('button')?.hasAttribute('data-event')).toBe(false);
-  });
-
-  it('throws error for missing event handlers', () => {
-    const template = '<button data-event="click:onMissing">Click</button>';
-
-    expect(() => renderTemplate(template, {}, container, { events: {} })).toThrow('Missing event handler: onMissing');
   });
 
   it('handles complex VA detection logic from widget', () => {

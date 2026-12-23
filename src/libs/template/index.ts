@@ -1,95 +1,11 @@
 import { getValueByPath } from '@/utils/object';
 
-const EVENT_NAME_RE = /^[A-Z][\w-]*$/i;
-const HANDLER_NAME_RE = /^[A-Z_$][\w$]*$/i;
-
-/**
- * Event binding internal interface.
- */
-interface EventBinding {
-  /** Target element for the event. */
-  element: HTMLElement;
-  /** Name of the DOM event (e.g., 'click'). */
-  eventName: string;
-  /** Name of the handler function in the events map. */
-  handlerName: string;
-}
-
 /**
  * Rendering options.
  */
 export interface RenderOptions {
   /** If true, clears the target container before rendering. */
   replace?: boolean;
-  /** Explicit event handler map for data-event. */
-  events?: Record<string, EventListenerOrEventListenerObject>;
-}
-
-/**
- * Parses data-event declarations like "click:onSave|mouseenter:onEnter".
- *
- * @param declaration - The data-event string.
- * @returns Array of event bindings.
- */
-function parseDataEventDeclaration(declaration: string): Array<{ eventName: string; handlerName: string }> {
-  const source = declaration.trim();
-
-  if (!source) {
-    throw new TypeError('Invalid data-event declaration: empty value');
-  }
-
-  return source.split('|').map((rawBinding) => {
-    const binding = rawBinding.trim();
-    const parts = binding.split(':').map(part => part.trim());
-    const [eventName, handlerName] = parts;
-
-    if (
-      parts.length !== 2
-      || !EVENT_NAME_RE.test(eventName)
-      || !HANDLER_NAME_RE.test(handlerName)
-    ) {
-      throw new TypeError(`Invalid data-event declaration: "${binding}"`);
-    }
-
-    return {
-      eventName,
-      handlerName,
-    };
-  });
-}
-
-/**
- * Registers event listeners collected during rendering.
- *
- * @param bindings - Collected event bindings.
- * @param events - Event handlers map.
- */
-function bindCollectedEvents(bindings: EventBinding[], events: Record<string, EventListenerOrEventListenerObject>): void {
-  if (!events || typeof events !== 'object') {
-    throw new TypeError('options.events must be an object');
-  }
-
-  // Validate all handlers before mutating the rendered tree.
-  for (const { handlerName } of bindings) {
-    const handler = events[handlerName] as EventListenerOrEventListenerObject | undefined;
-
-    if (typeof handler !== 'function' && typeof (handler as EventListenerObject | undefined)?.handleEvent !== 'function') {
-      throw new TypeError(`Missing event handler: ${handlerName}`);
-    }
-  }
-
-  const processedElements = new Set<HTMLElement>();
-
-  for (const { element, eventName, handlerName } of bindings) {
-    element.addEventListener(eventName, events[handlerName]);
-
-    processedElements.add(element);
-  }
-
-  // Remove data-event only after successful listener registration.
-  for (const element of processedElements) {
-    element.removeAttribute('data-event');
-  }
 }
 
 /**
@@ -101,8 +17,7 @@ function bindCollectedEvents(bindings: EventBinding[], events: Record<string, Ev
  *   • data-text="path"    – sets element textContent from data.path
  *   • data-value="path"   – sets the value of an input/textarea/select from data.path
  *   • data-attr="src:path"– sets HTML attributes (e.g., src, href, alt) from data.path
- *   • data-style="prop:path" – sets CSS style properties on elements from data.path
- *   • data-event="event:handler|..." – binds events from an explicit events map
+ *   • data-unwrap         – replaces the element with its children
  *   • <var>path</var>     – text placeholders resolved from data, including within loops
  *
  * @param template - The <template> node or HTML string to instantiate.
@@ -110,7 +25,6 @@ function bindCollectedEvents(bindings: EventBinding[], events: Record<string, Ev
  * @param domElement - Insertion point in the live DOM.
  * @param options - Optional parameters.
  * @param options.replace - If true, clears the target container before rendering.
- * @param options.events - Explicit event handler map for data-event.
  *
  * @example
  * ```typescript
@@ -118,7 +32,7 @@ function bindCollectedEvents(bindings: EventBinding[], events: Record<string, Ev
  * renderTemplate(template, { name: 'World' }, document.body);
  * ```
  */
-export function renderTemplate(template: HTMLTemplateElement | string, data: any, domElement: HTMLElement, { replace = false, events }: RenderOptions = {}): void {
+export function renderTemplate(template: HTMLTemplateElement | string, data: any, domElement: HTMLElement, { replace = false }: RenderOptions = {}): void {
   // Optionally clear existing content
   if (replace) {
     domElement.textContent = '';
@@ -136,99 +50,100 @@ export function renderTemplate(template: HTMLTemplateElement | string, data: any
   }
 
   const fragment = templateElement.content.cloneNode(true) as DocumentFragment;
-  const eventBindings = events == null ? null : [] as EventBinding[];
 
-  walk(fragment, data, eventBindings);
-
-  if (eventBindings && eventBindings.length > 0 && events) {
-    bindCollectedEvents(eventBindings, events);
-  }
+  walk(fragment, data);
 
   domElement.append(fragment);
 }
 
 /**
- * Directive processor type definition.
+ * Resolves a directive path to text. An empty path means the current loop item itself.
  *
- * @param _element - The element being processed.
- * @param _context - Current data context.
- * @param _walk - The recursion function.
- * @param _eventBindings - Collected event bindings list.
- * @returns True if processing should stop for the current element.
+ * @param context - Current data context.
+ * @param rawPath - The path from the directive.
+ * @returns The value as text, empty when it is missing.
  */
-type DirectiveProcessor = (_element: HTMLElement, _context: any, _walk: (_node: Node, _context: any, _eventBindings: EventBinding[] | null) => void, _eventBindings: EventBinding[] | null) => boolean;
+function resolveText(context: any, rawPath: string): string {
+  const path = rawPath.trim();
+  const value = path === ''
+    ? (context && typeof context === 'object' && '_value' in context ? context._value : context)
+    : getValueByPath(context, path);
+
+  return value != null ? String(value) : '';
+}
+
+/**
+ * Tells whether only the children of an element belong in the output.
+ *
+ * @param element - The element to check.
+ * @returns True for a `<var>` wrapper or an element with `data-unwrap`.
+ */
+function isWrapper(element: HTMLElement): boolean {
+  return element.tagName === 'VAR' || 'unwrap' in element.dataset;
+}
+
+/**
+ * Replaces a wrapper with its children and processes them. A wrapper at the root of the template
+ * has no parent element and stays in place.
+ *
+ * @param element - The wrapper to unwrap.
+ * @param context - Current data context.
+ */
+function unwrap(element: HTMLElement, context: any): void {
+  const children = Array.from(element.childNodes);
+
+  if (element.parentElement) {
+    element.before(...children);
+    element.remove();
+  }
+
+  for (const childNode of children) {
+    walk(childNode, context);
+  }
+}
 
 /**
  * Processes data-if directive.
  *
  * @param element - The element to check for data-if.
  * @param context - Current data context.
- * @param walk - The recursion function.
- * @param eventBindings - Collected event bindings.
  * @returns True if the element was removed or unwrapped.
  */
-const processIf: DirectiveProcessor = (element, context, walk, eventBindings) => {
+function processIf(element: HTMLElement, context: any): boolean {
   if (!element.dataset.if) {
     return false;
   }
 
-  let expression = element.dataset.if.trim();
-  let invert = false;
-
-  if (expression.startsWith('!')) {
-    invert = true;
-    expression = expression.slice(1).trim();
-  }
-
-  const rawValue = getValueByPath(context, expression);
-  let condition = Boolean(rawValue);
-
-  if (invert) {
-    condition = !condition;
-  }
+  const expression = element.dataset.if.trim();
+  const isInverted = expression.startsWith('!');
+  const path = isInverted ? expression.slice(1).trim() : expression;
+  const isShown = Boolean(getValueByPath(context, path)) !== isInverted;
 
   element.removeAttribute('data-if');
 
-  if (!condition) {
+  if (!isShown) {
     element.remove();
 
     return true;
   }
 
-  // If it was a <var> wrapper or has data-unwrap, unwrap it and walk the children
-  if (element.tagName === 'VAR' || 'unwrap' in element.dataset) {
-    const children = Array.from(element.childNodes);
-    const parent = element.parentElement;
-
-    if (parent) {
-      element.before(...children);
-      element.remove();
-
-      for (const childNode of children) {
-        walk(childNode, context, eventBindings);
-      }
-    }
-    else {
-      for (const childNode of children) {
-        walk(childNode, context, eventBindings);
-      }
-    }
+  if (isWrapper(element)) {
+    unwrap(element, context);
 
     return true;
   }
 
   return false;
-};
+}
+
 /**
  * Processes data-loop directive.
  *
  * @param element - The element to repeat.
  * @param context - Current data context.
- * @param walk - The recursion function.
- * @param eventBindings - Collected event bindings.
- * @returns Always true as the original element is removed.
+ * @returns True if the element had the directive: the original is then replaced by its copies.
  */
-const processLoop: DirectiveProcessor = (element, context, walk, eventBindings) => {
+function processLoop(element: HTMLElement, context: any): boolean {
   if (!element.dataset.loop) {
     return false;
   }
@@ -240,9 +155,9 @@ const processLoop: DirectiveProcessor = (element, context, walk, eventBindings) 
 
     clone.removeAttribute('data-loop');
 
-    walk(clone, itemContext, eventBindings);
+    walk(clone, itemContext);
 
-    if (element.tagName === 'VAR' || 'unwrap' in element.dataset) {
+    if (isWrapper(element)) {
       element.before(...Array.from(clone.childNodes));
     }
     else {
@@ -288,42 +203,17 @@ const processLoop: DirectiveProcessor = (element, context, walk, eventBindings) 
   element.remove();
 
   return true;
-};
-/**
- * Processes data-style directive.
- *
- * @param element - The element to apply styles to.
- * @param context - Current data context.
- * @returns Always false.
- */
-const processStyle: DirectiveProcessor = (element, context) => {
-  if (!element.dataset.style) {
-    return false;
-  }
+}
 
-  element.dataset.style.split('|').forEach((pair) => {
-    const [property, path] = pair.split(':');
-    const value = getValueByPath(context, path);
-
-    if (value != null) {
-      element.style.setProperty(property, String(value));
-    }
-  });
-
-  element.removeAttribute('data-style');
-
-  return false;
-};
 /**
  * Processes data-attr directive.
  *
  * @param element - The element to apply attributes to.
  * @param context - Current data context.
- * @returns Always false.
  */
-const processAttr: DirectiveProcessor = (element, context) => {
+function processAttr(element: HTMLElement, context: any): void {
   if (!element.dataset.attr) {
-    return false;
+    return;
   }
 
   element.dataset.attr.split('|').forEach((binding) => {
@@ -345,41 +235,32 @@ const processAttr: DirectiveProcessor = (element, context) => {
   });
 
   element.removeAttribute('data-attr');
+}
 
-  return false;
-};
 /**
  * Processes data-text directive.
  *
  * @param element - The element to set text content for.
  * @param context - Current data context.
- * @returns Always false.
  */
-const processText: DirectiveProcessor = (element, context) => {
+function processText(element: HTMLElement, context: any): void {
   if (element.dataset.text == null) {
-    return false;
+    return;
   }
 
-  const path = element.dataset.text.trim();
-  const value = path === ''
-    ? (context && typeof context === 'object' && '_value' in context ? context._value : context)
-    : getValueByPath(context, path);
-
-  element.textContent = value != null ? String(value) : '';
+  element.textContent = resolveText(context, element.dataset.text);
 
   element.removeAttribute('data-text');
+}
 
-  return false;
-};
 /**
  * Processes the data-value directive by assigning the resolved value to the form element's
  * `value` property (for `<input>`, `<textarea>`, and `<select>`).
  *
  * @param element - The element to set the value on.
  * @param context - Current data context.
- * @returns Always false.
  */
-const processValue: DirectiveProcessor = (element, context) => {
+function processValue(element: HTMLElement, context: any): void {
   // `data-value` is a form-field directive only. Other elements (e.g. a custom-select list item
   // storing its option value in a `data-value` attribute via `data-attr`) must keep the attribute.
   const isFormField = element instanceof HTMLInputElement
@@ -387,102 +268,47 @@ const processValue: DirectiveProcessor = (element, context) => {
     || element instanceof HTMLSelectElement;
 
   if (!isFormField || element.dataset.value == null) {
-    return false;
+    return;
   }
 
-  const path = element.dataset.value.trim();
-  const value = path === ''
-    ? (context && typeof context === 'object' && '_value' in context ? context._value : context)
-    : getValueByPath(context, path);
-
-  (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value = value != null ? String(value) : '';
+  element.value = resolveText(context, element.dataset.value);
 
   element.removeAttribute('data-value');
+}
 
-  return false;
-};
-/**
- * Processes data-event directive.
- *
- * @param element - The element to collect events from.
- * @param context - Current data context.
- * @param walk - The recursion function.
- * @param eventBindings - Collected event bindings.
- * @returns Always false.
- */
-const processEvent: DirectiveProcessor = (element, context, walk, eventBindings) => {
-  if (!eventBindings || !element.dataset.event) {
-    return false;
-  }
-
-  const parsed = parseDataEventDeclaration(element.dataset.event);
-
-  for (const { eventName, handlerName } of parsed) {
-    eventBindings.push({
-      element,
-      eventName,
-      handlerName,
-    });
-  }
-
-  return false;
-};
 /**
  * Processes <var> placeholders and data-unwrap.
  *
  * @param element - The element to process as a placeholder or unwrap.
  * @param context - Current data context.
- * @param walk - The recursion function.
- * @param eventBindings - Collected event bindings.
  * @returns True if the element was replaced or unwrapped.
  */
-const processVar: DirectiveProcessor = (element, context, walk, eventBindings) => {
+function processVar(element: HTMLElement, context: any): boolean {
   if (element.tagName === 'VAR' && !element.firstElementChild) {
-    const path = element.textContent?.trim() || '';
-    const value = path === ''
-      ? (context && typeof context === 'object' && '_value' in context ? context._value : context)
-      : getValueByPath(context, path);
-
-    element.replaceWith(document.createTextNode(value != null ? String(value) : ''));
+    element.replaceWith(document.createTextNode(resolveText(context, element.textContent ?? '')));
 
     return true;
   }
 
-  if (element.tagName === 'VAR' || 'unwrap' in element.dataset) {
-    const children = Array.from(element.childNodes);
-    const parent = element.parentElement;
-
-    if (parent) {
-      element.before(...children);
-      element.remove();
-
-      for (const childNode of children) {
-        walk(childNode, context, eventBindings);
-      }
-    }
-    else {
-      for (const childNode of children) {
-        walk(childNode, context, eventBindings);
-      }
-    }
+  if (isWrapper(element)) {
+    unwrap(element, context);
 
     return true;
   }
 
   return false;
-};
+}
 
 /**
  * Recursively processes a node and its children in place using declarative directives.
  *
  * @param node - The node to walk.
  * @param context - Current data context.
- * @param eventBindings - Collected event bindings.
  */
-function walk(node: Node, context: any, eventBindings: EventBinding[] | null = null): void {
+function walk(node: Node, context: any): void {
   if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
     for (const child of Array.from(node.childNodes)) {
-      walk(child, context, eventBindings);
+      walk(child, context);
     }
 
     return;
@@ -498,27 +324,21 @@ function walk(node: Node, context: any, eventBindings: EventBinding[] | null = n
     const element = node as HTMLElement;
 
     // Ordered processors: Control flow first, then decorators, then placeholders/unwrapping
-    if (processIf(element, context, walk, eventBindings)) {
+    if (processIf(element, context) || processLoop(element, context)) {
       return;
     }
 
-    if (processLoop(element, context, walk, eventBindings)) {
-      return;
-    }
+    processAttr(element, context);
+    processText(element, context);
+    processValue(element, context);
 
-    processStyle(element, context, walk, eventBindings);
-    processAttr(element, context, walk, eventBindings);
-    processText(element, context, walk, eventBindings);
-    processValue(element, context, walk, eventBindings);
-    processEvent(element, context, walk, eventBindings);
-
-    if (processVar(element, context, walk, eventBindings)) {
+    if (processVar(element, context)) {
       return;
     }
 
     // Normal element -> recurse into its children
     for (const child of Array.from(element.childNodes)) {
-      walk(child, context, eventBindings);
+      walk(child, context);
     }
   }
 }

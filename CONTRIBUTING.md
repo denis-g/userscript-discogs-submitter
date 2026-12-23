@@ -89,7 +89,7 @@ Avoid `any`. Use TypeScript's strict mode to its full potential. Cross-layer con
 
 ### CSS Standards
 CSS is **co-located** with the component it styles, following the project's auto-discovery convention:
-*   **Global stylesheets** in `src/assets/styles/` — collected by `import.meta.glob` and injected once at startup by `StylesInjector`. Files are prefixed with a numeric band (`10-reset`, `20-variables`, `30-inputs`, `40-buttons`) so the cascade order is encoded in the alphabetical filename order; pick an unused number in the right band when adding a new file.
+*   **Global stylesheets** in `src/assets/styles/` — collected by `import.meta.glob` and injected once at startup by `injectGlobalStyles`. Files are prefixed with a numeric band (`10-reset`, `20-variables`, `30-inputs`, `40-buttons`) so the cascade order is encoded in the alphabetical filename order; pick an unused number in the right band when adding a new file.
 *   **Component styles** as `styles.css` next to the component's `index.ts` (e.g., `src/ui/widget/styles.css`, `src/ui/widget/preview/styles.css`, `src/ui/inject-button/styles.css`). The widget glob-discovers every `styles.css` inside `src/ui/widget/`; the inject button imports its own.
 *   **Provider styles** as `src/providers/<store>/styles.css` — auto-discovered and injected lazily when the user lands on a matching page.
 
@@ -97,7 +97,7 @@ We follow these principles:
 *   **BEM Methodology:** Use BEM-like naming for classes (e.g., `discogs-submitter__header__title`).
 *   **Scoped Styling:** All classes must be prefixed with `discogs-submitter` to avoid collisions with the host website.
 *   **CSS Variables:** Use the predefined variables in `src/assets/styles/20-variables.css` for colors, gaps, and border-radius.
-*   **Vite Inline Imports:** CSS files are imported in TS via `import css from './style.css?inline'` or auto-discovered via `import.meta.glob` and injected dynamically.
+*   **Vite Inline Imports:** CSS files are imported in TS via `import css from './style.css?inline'` or auto-discovered via `import.meta.glob`, and added to the page by `injectStyle(id, css)` from `@/utils/dom`.
 
 ### HTML Templates & Accessibility
 The widget is rendered into the host page via `<div>` / `<svg>` elements (so host-page CSS resets don't bleed into our UI), which means accessibility semantics have to be added explicitly. Every interactive element must be reachable by keyboard *and* announceable by screen readers.
@@ -109,6 +109,8 @@ The widget is rendered into the host page via `<div>` / `<svg>` elements (so hos
 
 **Mandatory event wiring** for those same elements — always use `bindActivation(element, handler)` from `@/utils/dom` instead of `element.addEventListener('click', handler)`. The helper wires click *and* `Enter` / `Space` keyboard activation in one call, so keyboard users get the same affordance as mouse users.
 
+**Elements of our own templates** are looked up with `getRequiredElement(parent, selector)` from `@/utils/dom`. It throws when the template no longer has the element, so the code after it needs no `null` checks. Use `querySelector` only for elements that may be missing: on store pages and in conditional parts of a template.
+
 **Common shapes:**
 *   **Icon button** (SVG with `<use>`): `<svg class="discogs-submitter__button is-icon ..." role="button" tabindex="0" title="..." aria-label="..."><use href="#ds-icon-..."></use></svg>`. The inner `<use>` is decorative — the `<svg>` itself carries the role + label.
 *   **Text button** (DIV with visible label): `<div class="discogs-submitter__button ..." role="button" tabindex="0" aria-label="...">Label</div>`. Visible text serves as the accessible name, but always include `aria-label` for clarity and consistency with the icon-button pattern.
@@ -118,7 +120,7 @@ The widget is rendered into the host page via `<div>` / `<svg>` elements (so hos
 *   **Live status banners** — `role="status"` + `aria-live="polite"` on the container; the inner text node is updated dynamically and the change is announced.
 *   **Busy/loading state** — `role="status"` + `aria-busy="true"` + `aria-label="Loading"`; visibility is toggled via CSS, which also hides the element from assistive tech when not active.
 *   **Custom `<select>` (`Select`)** — trigger uses `role="combobox"` + `aria-haspopup="listbox"` + `aria-expanded` (kept in sync with open state in `toggleDropdown` / `closeDropdown`); list uses `role="listbox"` + `aria-multiselectable`; items use `role="option"` + `aria-selected`.
-*   **Editable fields** — every field is a native `<textarea>` with `aria-label` so long values wrap instead of overflowing. Values are bound via the `data-value` template directive; fields auto-grow to their content height (`field-sizing: content` with a `scrollHeight` JS fallback in `PreviewController.autosizeTextarea`). Fields are single-line-with-wrap by default (`EditableHelper.handleKeydown` blurs on `Enter`); add the `is-multiline` class for true multi-line fields (release/submission notes) where `Enter` inserts a newline. Native semantics make `role`/`aria-multiline` unnecessary.
+*   **Editable fields** — every field is a native `<textarea>` with `aria-label` so long values wrap instead of overflowing. Values are bound via the `data-value` template directive; fields auto-grow to their content height (`field-sizing: content` with a `scrollHeight` JS fallback in `PreviewController.autosizeTextarea`). Fields are single-line-with-wrap by default (`handleFieldKeydown` blurs on `Enter`); add the `is-multiline` class for true multi-line fields (release/submission notes) where `Enter` inserts a newline. Native semantics make `role`/`aria-multiline` unnecessary.
 *   **Decorative SVG icons** (icons inside a labelled button, list markers) — `aria-hidden="true"` so the icon isn't announced separately from its parent's label.
 
 **Bottom line:** if you add a new clickable element that isn't a native `<button>` / `<a>` / `<input>`, give it `role="button"` + `tabindex="0"` + `aria-label`, and wire it through `bindActivation`. No exceptions.

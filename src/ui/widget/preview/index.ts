@@ -1,9 +1,10 @@
 import type { WidgetState } from '../types';
 import type { ArtistCredit } from '@/types';
-import { DiscogsMapper } from '@/domain/mapper';
-import { EditableHelper } from '@/libs/editable';
+import { mapToPayload } from '@/domain/mapper';
 import { Select } from '@/ui/select';
+import { getRequiredElement } from '@/utils/dom';
 import { getValueByPath, setValueByPath } from '@/utils/object';
+import { handleFieldKeydown } from './keyboard';
 import { renderFragment } from './renderer';
 import { resolveCollectionPath, resolveEntryRemoval, resolvePath } from './resolver';
 
@@ -22,7 +23,7 @@ export interface PreviewControllerHooks {
  */
 export class PreviewController {
   private readonly state: WidgetState;
-  private readonly contentElement: HTMLElement | null;
+  private readonly contentElement: HTMLElement;
   private readonly hooks: PreviewControllerHooks;
   /** Artist/credit entries the user added this session; tracked by reference so they never show a restore button. */
   private readonly addedEntries = new WeakSet<ArtistCredit>();
@@ -32,7 +33,7 @@ export class PreviewController {
    * @param contentElement - The `.discogs-submitter__content` container hosting the preview.
    * @param hooks - Callbacks invoked after every render so the shell can react.
    */
-  constructor(state: WidgetState, contentElement: HTMLElement | null, hooks: PreviewControllerHooks) {
+  constructor(state: WidgetState, contentElement: HTMLElement, hooks: PreviewControllerHooks) {
     this.state = state;
     this.contentElement = contentElement;
     this.hooks = hooks;
@@ -41,10 +42,8 @@ export class PreviewController {
   /**
    * Finalizes the Discogs payload from the current `editedData` and renders the preview fragment.
    * Initializes the custom `<select>` widgets and notifies the shell via `hooks.onRendered`.
-   *
-   * @returns A promise that resolves when the DOM has been updated.
    */
-  public async render(): Promise<void> {
+  public render(): void {
     if (!this.state.editedData || !this.state.currentDigitalStore) {
       return;
     }
@@ -57,7 +56,7 @@ export class PreviewController {
       this.state.formatText = '';
     }
 
-    this.state.currentPayload = DiscogsMapper.mapToPayload(this.state.editedData, unsafeWindow.location.href, {
+    this.state.currentPayload = mapToPayload(this.state.editedData, unsafeWindow.location.href, {
       format: this.state.selectedFormat || 'WAV',
       descriptions: this.state.selectedDescriptions,
       formatText: this.state.formatText,
@@ -67,26 +66,24 @@ export class PreviewController {
     const previewObject = this.state.currentPayload._previewObject;
     const rawJsonString = JSON.stringify(previewObject, null, 2);
 
-    if (this.contentElement) {
-      await renderFragment(
-        previewObject,
-        {
-          selectedFormat: this.state.selectedFormat || 'WAV',
-          selectedDescriptions: this.state.selectedDescriptions,
-          formatText: this.state.formatText,
-          supports: this.state.currentDigitalStore.supports || { formats: [] },
-        },
-        this.contentElement,
-        this.state.editedData,
-        this.addedEntries,
-      );
+    renderFragment(
+      previewObject,
+      {
+        selectedFormat: this.state.selectedFormat || 'WAV',
+        selectedDescriptions: this.state.selectedDescriptions,
+        formatText: this.state.formatText,
+        supports: this.state.currentDigitalStore.supports || { formats: [] },
+      },
+      this.contentElement,
+      this.state.editedData,
+      this.addedEntries,
+    );
 
-      Select.init(this.contentElement.querySelector('.is-format'));
-      Select.init(this.contentElement.querySelector('.is-description'));
-      Select.init(this.contentElement.querySelector('.is-country'));
-
-      this.contentElement.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit').forEach(textarea => this.autosizeTextarea(textarea));
+    for (const selector of ['.is-format', '.is-description', '.is-country']) {
+      Select.init(getRequiredElement<HTMLSelectElement>(this.contentElement, selector));
     }
+
+    this.contentElement.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit').forEach(textarea => this.autosizeTextarea(textarea));
 
     this.hooks.onRendered(rawJsonString);
   }
@@ -97,17 +94,13 @@ export class PreviewController {
    * (it adds listeners unconditionally with no deduplication).
    */
   public bindEvents(): void {
-    if (!this.contentElement) {
-      return;
-    }
+    this.contentElement.addEventListener('change', event => this.handleChange(event));
 
-    this.contentElement.addEventListener('change', event => void this.handleChange(event));
-
-    this.contentElement.addEventListener('click', async (event) => {
+    this.contentElement.addEventListener('click', (event) => {
       const action = this.resolveActionButton(event.target as HTMLElement);
 
       if (action) {
-        await this.runAction(action.kind, action.button);
+        this.runAction(action.kind, action.button);
       }
     });
 
@@ -115,7 +108,7 @@ export class PreviewController {
       const target = event.target as HTMLElement;
 
       if (target.classList.contains('is-edit')) {
-        EditableHelper.handleKeydown(event);
+        handleFieldKeydown(event);
 
         return;
       }
@@ -126,7 +119,7 @@ export class PreviewController {
 
         if (action) {
           event.preventDefault();
-          void this.runAction(action.kind, action.button);
+          this.runAction(action.kind, action.button);
         }
       }
     });
@@ -151,31 +144,29 @@ export class PreviewController {
    * Clears the preview content so the next parse starts from a blank slate.
    */
   public clear(): void {
-    if (this.contentElement) {
-      this.contentElement.innerHTML = '';
-    }
+    this.contentElement.innerHTML = '';
   }
 
-  private async handleChange(event: Event): Promise<void> {
+  private handleChange(event: Event): void {
     const target = event.target as HTMLElement;
 
     if (target.classList.contains('is-format')) {
       this.state.selectedFormat = (target as HTMLSelectElement).value;
 
-      await this.render();
+      this.render();
     }
     else if (target.classList.contains('is-description')) {
       const select = target as HTMLSelectElement;
 
       this.state.selectedDescriptions = Array.from(select.selectedOptions).map(option => option.value);
 
-      await this.render();
+      this.render();
     }
     else if (target.classList.contains('is-edit') && this.state.editedData) {
       const value = (target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
 
       this.updateEditedData(target, value);
-      await this.render();
+      this.render();
     }
   }
 
@@ -225,21 +216,20 @@ export class PreviewController {
    *
    * @param kind - The action kind from `resolveActionButton`.
    * @param button - The button element carrying the action's metadata.
-   * @returns A promise that resolves once the action's re-render completes.
    */
-  private async runAction(kind: 'add' | 'remove' | 'restore', button: HTMLElement): Promise<void> {
+  private runAction(kind: 'add' | 'remove' | 'restore', button: HTMLElement): void {
     if (kind === 'add') {
-      await this.handleAdd(button);
+      this.handleAdd(button);
     }
     else if (kind === 'remove') {
-      await this.handleRemove(button);
+      this.handleRemove(button);
     }
     else {
-      await this.handleRestore(button);
+      this.handleRestore(button);
     }
   }
 
-  private async handleRestore(element: HTMLElement): Promise<void> {
+  private handleRestore(element: HTMLElement): void {
     const path = resolvePath(element);
 
     if (!path || !this.state.originalData || !this.state.editedData) {
@@ -267,7 +257,7 @@ export class PreviewController {
       }
     }
 
-    await this.render();
+    this.render();
   }
 
   /**
@@ -276,7 +266,7 @@ export class PreviewController {
    *
    * @param element - The add button carrying the collection's `data-field` (and track `data-index`).
    */
-  private async handleAdd(element: HTMLElement): Promise<void> {
+  private handleAdd(element: HTMLElement): void {
     if (!this.state.editedData) {
       return;
     }
@@ -298,7 +288,7 @@ export class PreviewController {
     this.addedEntries.add(entry);
     collection.push(entry);
 
-    await this.render();
+    this.render();
   }
 
   /**
@@ -306,7 +296,7 @@ export class PreviewController {
    *
    * @param element - The remove button sharing its sibling field's `data-field`/index metadata.
    */
-  private async handleRemove(element: HTMLElement): Promise<void> {
+  private handleRemove(element: HTMLElement): void {
     if (!this.state.editedData) {
       return;
     }
@@ -322,7 +312,7 @@ export class PreviewController {
     if (Array.isArray(collection)) {
       collection.splice(removal.index, 1);
 
-      await this.render();
+      this.render();
     }
   }
 

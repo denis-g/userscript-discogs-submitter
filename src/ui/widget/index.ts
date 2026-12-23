@@ -1,13 +1,13 @@
 import type { WidgetState } from './types';
 import type { StoreAdapter } from '@/types';
 import { USERSCRIPT } from '@/config';
-import { DiscogsMapper } from '@/domain/mapper';
+import { mapToPayload } from '@/domain/mapper';
 import { extractFormatFromTitle } from '@/domain/normalizers/format';
 import { normalizeLabel } from '@/domain/normalizers/label';
 import { renderTemplate } from '@/libs/template';
+import { getRequiredElement, injectStyle } from '@/utils/dom';
 import { escapeHtml } from '@/utils/string';
 import { isHttpUrl, isWebarchive } from '@/utils/url';
-import { FooterController } from './footer';
 import { HeaderController } from './header';
 import { LoaderController } from './loader';
 import { PreviewController } from './preview';
@@ -28,18 +28,6 @@ const WIDGET_STYLES_ID = `${USERSCRIPT.ID}-widget-styles`;
 const DEBUG_FEEDBACK_DURATION_MS = 2000;
 
 /**
- * Top-level orchestrator for the floating widget. Owns the shared state, builds the DOM,
- * composes per-concern controllers (header, footer, loader, status, preview, submission),
- * and wires the high-level lifecycle (`init`, `open`, `reset`) plus shell-level events.
- *
- * @example
- * ```typescript
- * const widget = new Widget();
- * widget.init();
- * widget.open(detectedStore);
- * ```
- */
-/**
  * Lifecycle callbacks the app shell can wire into the widget so it can sync siblings
  * (inject button visibility, position class, etc.) without the widget needing to know
  * about them.
@@ -53,14 +41,25 @@ export interface WidgetHooks {
   onPositionChange?: (_side: 'left' | 'right') => void;
 }
 
+/**
+ * Top-level orchestrator for the floating widget. Owns the shared state, builds the DOM,
+ * composes per-concern controllers (header, loader, status, preview, submission),
+ * and wires the high-level lifecycle (`init`, `open`, `reset`) plus shell-level events.
+ *
+ * @example
+ * ```typescript
+ * const widget = new Widget();
+ * widget.init();
+ * widget.open(detectedStore);
+ * ```
+ */
 export class Widget {
   private readonly state: WidgetState = createWidgetState();
-  private readonly elements: Record<string, HTMLElement | null> = {};
   private readonly hooks: WidgetHooks;
 
+  private element!: HTMLElement;
   private loader!: LoaderController;
   private header!: HeaderController;
-  private footer!: FooterController;
   private status!: StatusController;
   private preview!: PreviewController;
   private submission!: SubmissionController;
@@ -75,34 +74,14 @@ export class Widget {
 
   /**
    * Bootstraps the widget: injects its CSS, builds DOM, instantiates controllers,
-   * binds events.
-   *
-   * @returns A promise that resolves when the widget is fully mounted and ready.
+   * binds events. Must be called once, before any other method.
    */
-  public async init(): Promise<void> {
-    this.injectStyles();
+  public init(): void {
+    injectStyle(WIDGET_STYLES_ID, WIDGET_CSS);
 
-    await this.buildPopup();
-
+    this.buildPopup();
     this.composeControllers();
     this.bindEvents();
-  }
-
-  /**
-   * Injects the widget's auto-discovered CSS bundle as a single `<style>` tag.
-   * Idempotent — repeat calls are no-ops.
-   */
-  private injectStyles(): void {
-    if (document.getElementById(WIDGET_STYLES_ID)) {
-      return;
-    }
-
-    const style = document.createElement('style');
-
-    style.id = WIDGET_STYLES_ID;
-    style.textContent = WIDGET_CSS;
-
-    document.head.appendChild(style);
   }
 
   /**
@@ -113,22 +92,18 @@ export class Widget {
   public open(store: StoreAdapter): void {
     this.state.currentDigitalStore = store;
 
-    if (this.elements.widget) {
-      this.elements.widget.classList.add('is-open');
+    this.element.classList.add('is-open');
 
-      this.hooks.onOpen?.();
+    this.hooks.onOpen?.();
 
-      this.startParsing();
-    }
+    this.startParsing();
   }
 
   /**
    * Resets the widget state and UI. Used on SPA URL changes so the next open starts clean.
    */
   public reset(): void {
-    if (this.elements.widget) {
-      this.elements.widget.classList.remove('is-open');
-    }
+    this.element.classList.remove('is-open');
 
     this.parseId++;
     this.isParsing = false;
@@ -147,43 +122,39 @@ export class Widget {
   }
 
   /**
-   * Builds the widget DOM and caches references to its named elements.
+   * Builds the widget DOM, including the static footer links, and adds it to the page.
    */
-  private async buildPopup(): Promise<void> {
-    if (document.getElementById(USERSCRIPT.ID)) {
-      return;
-    }
-
+  private buildPopup(): void {
     const data = {
       scriptId: USERSCRIPT.ID,
       scriptName: USERSCRIPT.NAME,
       rootClasses: `${USERSCRIPT.ID} is-position-right${isWebarchive() ? ' is-webarchive' : ''}`,
+      homepage: USERSCRIPT.HOMEPAGE,
+      supportURL: USERSCRIPT.SUPPORT_URL,
+      funding: USERSCRIPT.FUNDING_URL,
     };
     const wrapper = document.createElement('div');
 
     renderTemplate(template, data, wrapper);
 
-    const container = wrapper.firstElementChild as HTMLElement;
+    this.element = wrapper.firstElementChild as HTMLElement;
 
-    document.body.appendChild(container);
-
-    this.elements.widget = container;
-    this.elements.header = container.querySelector('.discogs-submitter__header');
-    this.elements.content = container.querySelector('.discogs-submitter__content');
-    this.elements.footer = container.querySelector('.discogs-submitter__footer');
-    this.elements.loader = container.querySelector('.discogs-submitter__loader');
+    document.body.appendChild(this.element);
   }
 
   /**
    * Instantiates the per-concern controllers and wires the cross-controller hooks.
    */
   private composeControllers(): void {
-    this.loader = new LoaderController(this.elements.loader, () => this.state.editedData?.thumb);
+    this.loader = new LoaderController(
+      getRequiredElement(this.element, '.discogs-submitter__loader'),
+      () => this.state.editedData?.thumb,
+    );
     this.header = new HeaderController(
-      this.elements.header,
+      getRequiredElement(this.element, '.discogs-submitter__header'),
       {
         onClose: () => {
-          this.elements.widget?.classList.remove('is-open');
+          this.element.classList.remove('is-open');
 
           this.hooks.onClose?.();
         },
@@ -191,13 +162,12 @@ export class Widget {
       },
       () => this.state.editedData?.thumb,
     );
-    this.footer = new FooterController(this.elements.footer);
     this.status = new StatusController(
-      this.footer.statusSlot,
+      getRequiredElement(this.element, '.discogs-submitter__status'),
       () => this.state.currentDigitalStore,
       () => Boolean(this.state.originalData),
     );
-    this.preview = new PreviewController(this.state, this.elements.content, {
+    this.preview = new PreviewController(this.state, getRequiredElement(this.element, '.discogs-submitter__content'), {
       onRendered: (rawJson) => {
         this.status.setRawJson(rawJson);
 
@@ -205,7 +175,7 @@ export class Widget {
         // value must never reach the `url()` sink.
         const thumbUrl = this.state.editedData?.thumb;
 
-        if (this.elements.widget && isHttpUrl(thumbUrl)) {
+        if (isHttpUrl(thumbUrl)) {
           document.documentElement.style.setProperty('--ds-thumb-url', `url('${thumbUrl}')`);
         }
 
@@ -215,11 +185,11 @@ export class Widget {
     });
     this.submission = new SubmissionController(
       this.state,
-      this.footer.actionsSlot,
+      getRequiredElement(this.element, '.discogs-submitter__actions'),
       this.loader,
       this.status,
-      () => void this.resetEditsToOriginal(),
-      () => Boolean(this.elements.widget?.classList.contains('is-open') && !this.isParsing),
+      () => this.resetEditsToOriginal(),
+      () => this.element.classList.contains('is-open') && !this.isParsing,
     );
   }
 
@@ -237,10 +207,8 @@ export class Widget {
   /**
    * Discards every user edit by restoring `editedData` from the pristine parsed `originalData`,
    * re-priming the format defaults, and re-rendering the preview. No-op before the first parse.
-   *
-   * @returns A promise that resolves once the preview has re-rendered.
    */
-  private async resetEditsToOriginal(): Promise<void> {
+  private resetEditsToOriginal(): void {
     if (!this.state.originalData) {
       return;
     }
@@ -248,9 +216,7 @@ export class Widget {
     this.state.editedData = JSON.parse(JSON.stringify(this.state.originalData));
 
     this.primeFormatDefaults();
-
-    await this.preview.render();
-
+    this.preview.render();
     this.status.set(this.status.getReadyMessage(), 'success');
   }
 
@@ -303,9 +269,9 @@ export class Widget {
 
       this.primeFormatDefaults();
 
-      // Pre-fill notes/submissionNotes from DiscogsMapper output so they show up in edit fields
+      // Pre-fill notes/submissionNotes from the mapper output so they show up in edit fields
       if (this.state.editedData && this.state.originalData) {
-        const tempPayload = DiscogsMapper.mapToPayload(this.state.editedData, unsafeWindow.location.href, {
+        const tempPayload = mapToPayload(this.state.editedData, unsafeWindow.location.href, {
           format: this.state.selectedFormat || 'WAV',
           descriptions: this.state.selectedDescriptions,
         });
@@ -321,8 +287,7 @@ export class Widget {
         }
       }
 
-      await this.preview.render();
-
+      this.preview.render();
       this.status.set(this.status.getReadyMessage(), 'success');
     }
     catch (error) {
@@ -373,14 +338,8 @@ export class Widget {
    * @param side - Target dock side.
    */
   private setPosition(side: 'left' | 'right'): void {
-    const widget = this.elements.widget;
-
-    if (!widget) {
-      return;
-    }
-
-    widget.classList.toggle('is-position-left', side === 'left');
-    widget.classList.toggle('is-position-right', side === 'right');
+    this.element.classList.toggle('is-position-left', side === 'left');
+    this.element.classList.toggle('is-position-right', side === 'right');
 
     this.hooks.onPositionChange?.(side);
   }
@@ -397,7 +356,7 @@ export class Widget {
 
     this.loader.setActive(true);
 
-    const feedback = async (className: 'is-success' | 'is-error') => {
+    const feedback = (className: 'is-success' | 'is-error') => {
       this.status.setDebugFeedback(className, true);
 
       setTimeout(() => {
@@ -408,10 +367,10 @@ export class Widget {
 
     try {
       await GM_setClipboard(textToCopy, 'text');
-      await feedback('is-success');
+      feedback('is-success');
     }
     catch {
-      await feedback('is-error');
+      feedback('is-error');
     }
   }
 }

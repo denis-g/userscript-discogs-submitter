@@ -10,19 +10,19 @@ import template from './template.html?raw';
  * then renders it into the container. Pure data-shaping — no controller state, no DOM
  * mutation outside the target container.
  *
- * @param release - The prepared preview payload from `DiscogsMapper`.
+ * @param release - The prepared preview payload from `mapToPayload`.
  * @param options - UI configuration (selected format/descriptions/free text, supported formats).
  * @param container - Target DOM node receiving the rendered fragment.
  * @param editedData - The current edited release data (used to populate editable fields).
  * @param addedEntries - Set of artist/credit entries the user added; they cannot be restored.
  */
-export async function renderFragment(
+export function renderFragment(
   release: DiscogsPayloadData,
   options: PreviewRenderOptions,
   container: HTMLElement,
   editedData: ReleaseData,
   addedEntries: WeakSet<ArtistCredit>,
-): Promise<void> {
+): void {
   const { selectedFormat, selectedDescriptions, formatText, supports } = options;
   const tracks = release.tracks || [];
   const releaseArtists = editedData.artists || [];

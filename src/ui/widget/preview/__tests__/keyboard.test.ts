@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { EditableHelper } from '..';
+import { handleFieldKeydown } from '../keyboard';
 
 /** Builds a fake KeyboardEvent whose target is a `<textarea>`, optionally marked multiline. */
 function buildKeydownEvent(key: string, multiline: boolean) {
@@ -21,11 +21,11 @@ function buildKeydownEvent(key: string, multiline: boolean) {
   return { event, blur };
 }
 
-describe('editableHelper.handleKeydown', () => {
+describe('handleFieldKeydown', () => {
   it('commits a single-line field on Enter (preventDefault + blur)', () => {
     const { event, blur } = buildKeydownEvent('Enter', false);
 
-    EditableHelper.handleKeydown(event);
+    handleFieldKeydown(event);
 
     expect(event.preventDefault).toHaveBeenCalled();
     expect(blur).toHaveBeenCalled();
@@ -35,7 +35,7 @@ describe('editableHelper.handleKeydown', () => {
   it('keeps the newline on Enter in a multiline field (no blur)', () => {
     const { event, blur } = buildKeydownEvent('Enter', true);
 
-    EditableHelper.handleKeydown(event);
+    handleFieldKeydown(event);
 
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(blur).not.toHaveBeenCalled();
@@ -45,7 +45,7 @@ describe('editableHelper.handleKeydown', () => {
   it('stops propagation but does not commit on non-Enter keys', () => {
     const { event, blur } = buildKeydownEvent('a', false);
 
-    EditableHelper.handleKeydown(event);
+    handleFieldKeydown(event);
 
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(blur).not.toHaveBeenCalled();

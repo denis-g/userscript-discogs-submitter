@@ -7,6 +7,7 @@ import iconRotateLeft from '@/assets/icons/rotate-left.svg?raw';
 import iconSquareCheck from '@/assets/icons/square-check.svg?raw';
 import iconTrash from '@/assets/icons/trash.svg?raw';
 import { USERSCRIPT } from '@/config';
+import { getRequiredElement } from '@/utils/dom';
 
 /**
  * Icon id → raw SVG source. Keys become `<symbol id="...">` ids consumed by
@@ -28,51 +29,31 @@ const ICON_REGISTRY: Record<string, string> = {
  * Every entry from `ICON_REGISTRY` is parsed and re-emitted as a `<symbol>` so widget templates
  * can reference icons via `<use href="#ds-icon-...">`. Idempotent — repeat calls are no-ops.
  */
-export class SvgSprite {
-  /**
-   * Mounts the sprite if not already present in the document.
-   */
-  public mount(): void {
-    if (document.getElementById(`${USERSCRIPT.ID}-svg-sprite`)) {
-      return;
-    }
+export function mountSvgSprite(): void {
+  const spriteId = `${USERSCRIPT.ID}-svg-sprite`;
 
-    const sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-
-    sprite.id = `${USERSCRIPT.ID}-svg-sprite`;
-    sprite.style.display = 'none';
-    sprite.innerHTML = this.buildSymbols();
-
-    document.body.appendChild(sprite);
+  if (document.getElementById(spriteId)) {
+    return;
   }
 
-  /**
-   * Parses every registered icon and concatenates the matching `<symbol>` markup.
-   *
-   * @returns The serialized `<symbol>` collection ready to be assigned to `innerHTML`.
-   */
-  private buildSymbols(): string {
-    const parser = new DOMParser();
+  const sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 
-    return Object.entries(ICON_REGISTRY)
-      .map(([iconId, svgString]) => {
-        if (!svgString) {
-          return '';
-        }
+  sprite.id = spriteId;
+  sprite.style.display = 'none';
+  sprite.innerHTML = Object.entries(ICON_REGISTRY).map(([iconId, source]) => buildSymbol(iconId, source)).join('');
 
-        const doc = parser.parseFromString(svgString, 'image/svg+xml');
-        const svgElement = doc.querySelector('svg');
+  document.body.appendChild(sprite);
+}
 
-        if (!svgElement) {
-          return '';
-        }
+/**
+ * Turns the source of an icon into the markup of a `<symbol>`.
+ *
+ * @param iconId - The id of the symbol.
+ * @param source - The content of the SVG file.
+ * @returns The `<symbol>` markup.
+ */
+function buildSymbol(iconId: string, source: string): string {
+  const svg = getRequiredElement<SVGElement>(new DOMParser().parseFromString(source, 'image/svg+xml'), 'svg');
 
-        const viewBox = svgElement.getAttribute('viewBox') || '0 0 1024 1024';
-        const innerContent = svgElement.innerHTML.trim();
-
-        return `<symbol id="${iconId}" viewBox="${viewBox}">${innerContent}</symbol>`;
-      })
-      .filter(Boolean)
-      .join('');
-  }
+  return `<symbol id="${iconId}" viewBox="${svg.getAttribute('viewBox')}">${svg.innerHTML.trim()}</symbol>`;
 }

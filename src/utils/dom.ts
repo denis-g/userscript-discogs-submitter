@@ -114,24 +114,68 @@ export function getVisibleText(element: HTMLElement | Element | null): string | 
 }
 
 /**
+ * Adds a `<style>` tag to `<head>` unless one with this id is already there.
+ *
+ * @param id - The id of the tag.
+ * @param css - The CSS text.
+ *
+ * @example
+ * ```typescript
+ * injectStyle(`${USERSCRIPT.ID}-widget-styles`, css);
+ * ```
+ */
+export function injectStyle(id: string, css: string): void {
+  if (document.getElementById(id)) {
+    return;
+  }
+
+  const style = document.createElement('style');
+
+  style.id = id;
+  style.textContent = css;
+
+  document.head.appendChild(style);
+}
+
+/**
+ * Finds an element that our own template always renders. Not for store pages, where a missing
+ * element is normal.
+ *
+ * @template T - The type of the element.
+ * @param parent - The node to search in.
+ * @param selector - The CSS selector of the element.
+ * @returns The first matching element.
+ * @throws When nothing matches: the template and the code no longer fit each other.
+ *
+ * @example
+ * ```typescript
+ * const footer = getRequiredElement(widget, '.discogs-submitter__footer');
+ * ```
+ */
+export function getRequiredElement<T extends Element = HTMLElement>(parent: ParentNode, selector: string): T {
+  const element = parent.querySelector<T>(selector);
+
+  if (!element) {
+    throw new Error(`Missing template element: ${selector}`);
+  }
+
+  return element;
+}
+
+/**
  * Wires both click and Enter/Space keyboard activation to the same handler. Use for elements
  * that act as buttons but aren't native `<button>` (DIVs/SVGs with `role="button"` and
  * `tabindex="0"`) so keyboard users get the same affordance. A held key fires the handler once.
  *
- * @param element - The element to wire (no-op when null).
+ * @param element - The element to wire.
  * @param handler - Activation callback.
  *
  * @example
  * ```typescript
- * const closeButton = container.querySelector<HTMLElement>('.is-close');
- * bindActivation(closeButton, () => widget.close());
+ * bindActivation(getRequiredElement(container, '.is-close'), () => widget.close());
  * ```
  */
-export function bindActivation(element: HTMLElement | null, handler: () => void): void {
-  if (!element) {
-    return;
-  }
-
+export function bindActivation(element: HTMLElement, handler: () => void): void {
   element.addEventListener('click', handler);
 
   element.addEventListener('keydown', (event) => {

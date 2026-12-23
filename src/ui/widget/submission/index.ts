@@ -4,7 +4,7 @@ import type { WidgetState } from '../types';
 import type { ReleaseData } from '@/types';
 import { networkRequest } from '@/libs/network';
 import { renderTemplate } from '@/libs/template';
-import { bindActivation } from '@/utils/dom';
+import { bindActivation, getRequiredElement } from '@/utils/dom';
 import { escapeHtml } from '@/utils/string';
 import { isHttpUrl } from '@/utils/url';
 import template from './template.html?raw';
@@ -24,14 +24,13 @@ const DISCOGS_POST_TIMEOUT_MS = 60000;
  */
 export class SubmissionController {
   private readonly state: WidgetState;
-  private readonly slot: HTMLElement | null;
   private readonly loader: LoaderController;
   private readonly status: StatusController;
   private readonly onRestoreAll: () => void;
   private readonly isStatusVisible: () => boolean;
 
-  private submitButton: HTMLElement | null = null;
-  private restoreAllButton: HTMLElement | null = null;
+  private readonly submitButton: HTMLElement;
+  private readonly restoreAllButton: HTMLElement;
   private isSubmitting = false;
   /** The `originalData` the running submission was started from. */
   private submittedRelease: ReleaseData | null = null;
@@ -46,22 +45,17 @@ export class SubmissionController {
    * @param onRestoreAll - Invoked when the user activates the "Restore all" button.
    * @param isStatusVisible - Tells whether the user can read the status now: the widget is open and not parsing.
    */
-  constructor(state: WidgetState, slot: HTMLElement | null, loader: LoaderController, status: StatusController, onRestoreAll: () => void, isStatusVisible: () => boolean) {
+  constructor(state: WidgetState, slot: HTMLElement, loader: LoaderController, status: StatusController, onRestoreAll: () => void, isStatusVisible: () => boolean) {
     this.state = state;
-    this.slot = slot;
     this.loader = loader;
     this.status = status;
     this.onRestoreAll = onRestoreAll;
     this.isStatusVisible = isStatusVisible;
 
-    if (!this.slot) {
-      return;
-    }
+    renderTemplate(template, {}, slot, { replace: true });
 
-    renderTemplate(template, {}, this.slot, { replace: true });
-
-    this.submitButton = this.slot.querySelector('.discogs-submitter__button.is-primary');
-    this.restoreAllButton = this.slot.querySelector('.discogs-submitter__button.is-danger');
+    this.submitButton = getRequiredElement(slot, '.discogs-submitter__button.is-primary');
+    this.restoreAllButton = getRequiredElement(slot, '.discogs-submitter__button.is-danger');
   }
 
   /**
@@ -82,10 +76,6 @@ export class SubmissionController {
    */
   public setHidden(hidden: boolean): void {
     for (const button of [this.submitButton, this.restoreAllButton]) {
-      if (!button) {
-        continue;
-      }
-
       if (hidden) {
         button.setAttribute('hidden', 'true');
       }

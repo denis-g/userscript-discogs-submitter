@@ -1,14 +1,15 @@
+import { USERSCRIPT } from '@/config';
 import { DigitalStoreRegistry } from '@/providers';
 import { InjectButton } from '@/ui/inject-button';
 import { Widget } from '@/ui/widget';
 import { bindActivation } from '@/utils/dom';
 import { SpaObserver } from './spa-observer';
-import { StylesInjector } from './styles-injector';
-import { SvgSprite } from './svg-sprite';
+import { injectGlobalStyles, injectProviderStyles, removeProviderStyles } from './styles-injector';
+import { mountSvgSprite } from './svg-sprite';
 
 /**
- * Top-level userscript controller. Composes the widget, the inject button, the styles injector,
- * and the SPA observer; drives the bootstrap lifecycle and reacts to host-page changes.
+ * Top-level userscript controller. Composes the widget, the inject button and the SPA observer;
+ * drives the bootstrap lifecycle and reacts to host-page changes.
  *
  * Not to be confused with `Widget` — `App` is the page-level integration layer, `Widget` is
  * the floating popup it manages.
@@ -31,22 +32,22 @@ export class App {
     },
   });
 
-  private readonly styles = new StylesInjector();
-  private readonly sprite = new SvgSprite();
   private readonly observer = new SpaObserver();
 
   /**
    * Bootstraps the userscript: mounts the widget, injects global styles + SVG sprite,
    * wires the inject-button click handler, starts SPA observation, and performs the
-   * initial injection attempt for the current URL.
-   *
-   * @returns A promise that resolves once the widget is fully mounted.
+   * initial injection attempt for the current URL. Does nothing when another copy of the
+   * userscript already runs on the page.
    */
-  public async init(): Promise<void> {
-    this.styles.injectGlobal();
-    this.sprite.mount();
+  public init(): void {
+    if (document.getElementById(USERSCRIPT.ID)) {
+      return;
+    }
 
-    await this.widget.init();
+    injectGlobalStyles();
+    mountSvgSprite();
+    this.widget.init();
 
     this.injectButton.setPosition(this.position);
 
@@ -83,20 +84,18 @@ export class App {
     const store = DigitalStoreRegistry.detectByLocation();
 
     if (!store) {
-      if (this.injectButton.element?.parentElement) {
-        this.injectButton.element.remove();
-      }
+      this.injectButton.element.remove();
 
-      this.styles.cleanupProvider();
+      removeProviderStyles();
 
       return;
     }
 
-    if (this.injectButton.element && !this.injectButton.element.isConnected) {
+    if (!this.injectButton.element.isConnected) {
       document.body.appendChild(this.injectButton.element);
     }
 
-    this.styles.injectProvider(store.id, DigitalStoreRegistry.getStyles(store.id));
+    injectProviderStyles(store.id, DigitalStoreRegistry.getStyles(store.id));
   }
 
   /**
@@ -105,9 +104,6 @@ export class App {
    */
   private handleUrlChange(): void {
     this.widget.reset();
-
-    if (this.injectButton.element?.parentElement) {
-      this.injectButton.element.remove();
-    }
+    this.injectButton.element.remove();
   }
 }

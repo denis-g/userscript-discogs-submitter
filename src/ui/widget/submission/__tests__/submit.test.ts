@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SubmissionController } from '..';
 
@@ -27,7 +28,7 @@ function setup(respond: (_config: any) => void) {
   };
   const loader = { setActive: vi.fn(), setLabel: vi.fn() };
   const status = { set: vi.fn(), restoreReady: vi.fn() };
-  const controller = new SubmissionController(state as any, null, loader as any, status as any, vi.fn(), () => true);
+  const controller = new SubmissionController(state as any, document.createElement('div'), loader as any, status as any, vi.fn(), () => true);
   const requestedUrls = () => requestMock.mock.calls.map(([config]) => config.url);
   /** Puts the state where a parse of another release leaves it. */
   const showOtherRelease = () => {
