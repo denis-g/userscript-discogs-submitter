@@ -2,12 +2,26 @@ const MUTATION_DEBOUNCE_MS = 100;
 const POST_NAVIGATION_DELAYS_MS = [100, 300, 600, 1000];
 
 /**
+ * Reduces a URL to the part that identifies the shown page. Stores change the query or an anchor
+ * on the same release; a hash that holds a route (`#/album/1`) is part of the page.
+ *
+ * @param url - The full page URL.
+ * @returns The URL without its query and anchor.
+ */
+function getPageUrl(url: string): string {
+  const { origin, pathname, hash } = new URL(url);
+  const route = hash.startsWith('#/') ? hash.split('?')[0] : '';
+
+  return `${origin}${pathname}${route}`;
+}
+
+/**
  * Callbacks the app registers with the observer.
  */
 export interface SpaObserverHandlers {
   /** Fired (debounced) on `<body>` mutations — lets the app re-detect the active store after SPA renders. */
   onMutate: () => void;
-  /** Fired only when `window.location.href` actually changes (after `pushState`, `replaceState`, or `popstate`). */
+  /** Fired when the page changes (`pushState`, `replaceState`, back / forward), not on a new query or anchor. */
   onUrlChange: () => void;
 }
 
@@ -16,9 +30,12 @@ export interface SpaObserverHandlers {
  *
  *  1. Generic DOM mutations (new nodes inserted by the host SPA's renderer) — debounced
  *     and reported via `onMutate` so the app can re-detect the active store.
- *  2. URL changes (SPA navigation via `history.pushState`/`popstate`) — reported via
- *     `onUrlChange`, followed by a series of scheduled `onMutate` calls because the host
- *     page typically re-renders asynchronously after the URL flip.
+ *  2. URL changes (SPA navigation) — reported via `onUrlChange`, followed by a series of
+ *     scheduled `onMutate` calls because the host page typically re-renders asynchronously
+ *     after the URL flip.
+ *
+ * URL changes come from browser events, not from a patched `history`: a script manager may run
+ * the script in a sandbox with its own `history` object, and the page's calls never reach a patch there.
  *
  * The observer keeps its own `currentUrl` cursor so it only emits `onUrlChange` on true changes.
  */
@@ -28,7 +45,7 @@ export class SpaObserver {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.currentUrl = unsafeWindow.location.href;
+    this.currentUrl = getPageUrl(unsafeWindow.location.href);
   }
 
   /**
@@ -37,7 +54,12 @@ export class SpaObserver {
    * @param handlers - Callback bundle invoked on DOM mutations and URL changes.
    */
   public start(handlers: SpaObserverHandlers): void {
+    const checkUrl = () => this.handlePotentialUrlChange(handlers);
     const handleMutation = () => {
+      // Fallback for browsers without the Navigation API. Runs before the debounce, which a page
+      // that keeps rendering would postpone.
+      checkUrl();
+
       if (this.debounceTimer) {
         clearTimeout(this.debounceTimer);
       }
@@ -52,9 +74,9 @@ export class SpaObserver {
       subtree: true,
     });
 
-    this.patchPushState(() => this.handlePotentialUrlChange(handlers));
-
-    unsafeWindow.addEventListener('popstate', () => this.handlePotentialUrlChange(handlers));
+    // Fires on `pushState` and `replaceState` too, unlike `popstate`.
+    unsafeWindow.navigation?.addEventListener('currententrychange', checkUrl);
+    unsafeWindow.addEventListener('popstate', checkUrl);
   }
 
   /**
@@ -64,7 +86,7 @@ export class SpaObserver {
    * @param handlers - The same handler bundle passed to `start`.
    */
   private handlePotentialUrlChange(handlers: SpaObserverHandlers): void {
-    const newUrl = unsafeWindow.location.href;
+    const newUrl = getPageUrl(unsafeWindow.location.href);
 
     if (newUrl === this.currentUrl) {
       return;
@@ -77,21 +99,5 @@ export class SpaObserver {
     // The host SPA usually renders the new view asynchronously; trigger several delayed mutates
     // so the app can re-detect the active store as the DOM settles.
     POST_NAVIGATION_DELAYS_MS.forEach(delay => setTimeout(handlers.onMutate, delay));
-  }
-
-  /**
-   * Monkey-patches `history.pushState` so SPA navigations (which don't fire `popstate`)
-   * are observable.
-   *
-   * @param onChange - Callback invoked after every `pushState` call.
-   */
-  private patchPushState(onChange: () => void): void {
-    const originalPushState = history.pushState;
-
-    history.pushState = (...callArguments: [any, string, string | URL | null | undefined]) => {
-      originalPushState.apply(history, callArguments);
-
-      onChange();
-    };
   }
 }
