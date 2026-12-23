@@ -3,6 +3,19 @@ import { REMOVE_FROM_TITLE } from '@/config';
 import { capitalizeString, cleanString, extractBpm } from '@/utils/string';
 import { extractExtraArtists, normalizeArtists } from './artists';
 
+/** `(feat Artist - Extended Mix)`: a credit and a version that share one pair of brackets. */
+const FEAT_WITH_VERSION_PATTERN = /([([]\s*(?:(?:featuring|feat|ft)\b|f\/)[^()[\]]*[^()[\]\s])\s+[-–—]\s+((?=\S)[^()[\]]*\b(?:mix|remix|rmx|edit|version|rework|dub)\s*[)\]])/gi;
+
+/**
+ * Gives the version its own brackets, so it is not read as a part of the artist name.
+ *
+ * @param title - The title to split.
+ * @returns The title with `(feat Artist) (Extended Mix)`.
+ */
+function separateVersionFromFeat(title: string): string {
+  return title.replace(FEAT_WITH_VERSION_PATTERN, '$1) ($2');
+}
+
 /**
  * Cleans titles (tracks or albums), standardizes casing, and extracts side-effect artist credits.
  *
@@ -20,7 +33,7 @@ export function normalizeTitle(rawTitle: string | null | undefined, extraArtists
     return '';
   }
 
-  let title = capitalizeString(rawTitle);
+  let title = capitalizeString(separateVersionFromFeat(rawTitle));
 
   REMOVE_FROM_TITLE.forEach((pattern) => {
     title = title.replace(pattern, '').trim();
@@ -62,7 +75,7 @@ export interface SplitArtistTitleResult {
  * ```
  */
 export function splitArtistTitle(rawTitle: string | null | undefined, defaultArtists: ArtistCredit[], extraArtists: ArtistCredit[]): SplitArtistTitleResult {
-  let cleanTitleForSplit = rawTitle || '';
+  let cleanTitleForSplit = separateVersionFromFeat(rawTitle || '');
 
   REMOVE_FROM_TITLE.forEach((pattern) => {
     cleanTitleForSplit = cleanTitleForSplit.replace(pattern, '').trim();

@@ -119,6 +119,19 @@ describe('splitArtistTitle', () => {
     expect(extraArtists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
+  it.each([
+    ['Artist One - Title (feat Artist Two - original mix)', 'Title', [{ name: 'Artist Two', role: 'Featuring' }]],
+    ['Artist One - Title (feat Artist Two - extended mix)', 'Title (Extended Mix)', [{ name: 'Artist Two', role: 'Featuring' }]],
+    ['Artist One - Title (feat Artist Two - Artist Three remix)', 'Title (Artist Three Remix)', [{ name: 'Artist Two', role: 'Featuring' }, { name: 'Artist Three', role: 'Remix' }]],
+  ])('does not take the version after "feat" for a part of the name: %s', (rawTitle, title, credits) => {
+    const extraArtists: any[] = [];
+    const result = splitArtistTitle(rawTitle, defaultArtists, extraArtists);
+
+    expect(result.artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    expect(result.title).toBe(title);
+    expect(extraArtists).toEqual(credits);
+  });
+
   it('leaves the hyphen out of the name when a second "feat" follows it', () => {
     const extraArtists: any[] = [];
     const result = splitArtistTitle('Title feat. Artist One - Feat Artist Two', defaultArtists, extraArtists);
@@ -157,6 +170,31 @@ describe('normalizeTitle with Credits', () => {
 
     expect(title).toBe('Track Title (Artist Name Remix)');
     expect(extra).toContainEqual({ name: 'Artist Name', role: 'Remix' });
+  });
+
+  it.each([
+    ['Track Title (Artist One VIP Remix)', ['Artist One']],
+    ['Track Title (Artist One Extended Remix)', ['Artist One']],
+    ['Track Title (Artist One\'s Trophy Remix)', ['Artist One']],
+    ['Track Title (Artist One Dub Remix)', ['Artist One']],
+    ['Track Title (Artist One & Artist Two Extended Club Remix)', ['Artist One', 'Artist Two']],
+    ['Track Title (Artist On The Radio Remix)', ['Artist On The Radio']],
+    ['Track Title (Club Remix)', []],
+    ['Track Title (DnB Remix)', []],
+    ['Track Title [VIP Remix]', []],
+    ['Track Title (Extended Club Remix)', []],
+  ])('does not take the kind of a remix for the name of the remixer: %s', (rawTitle, names) => {
+    const extra: any[] = [];
+
+    expect(normalizeTitle(rawTitle, extra)).toBe(rawTitle);
+    expect(extra).toEqual(names.map(name => ({ name, role: 'Remix' })));
+  });
+
+  it('removes the comma in front of a "feat" together with it', () => {
+    const extra: any[] = [];
+
+    expect(normalizeTitle('Track Title, feat. Artist Two', extra)).toBe('Track Title');
+    expect(extra).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
   it('does not extract remixers from mix name (Summer Mix)', () => {

@@ -4,6 +4,10 @@ import { buildCreditRegexes } from '@/utils/regex';
  * Goes after a role keyword and rejects only "Mix Tape": it is a format, not a mix by "Tape".
  */
 const NOT_TAPE = '(?<!(?<!re-)\\bmix(?=(?:\\s+|-)tape\\b))';
+/**
+ * Words in front of "Remix" that name its kind, not the remixer: `(Club Remix)`, `(Artist Dub Remix)`.
+ */
+const REMIX_KIND = '(?:vip|extended|instrumental|club|radio|dub|dnb|short|bonus)';
 
 /**
  * Shared regex templates for capturing artist credits.
@@ -30,8 +34,8 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
     ['featuring', 'feat', 'ft', 'f/'],
     [
       '(?:\\(|\\[)\\s*{{p}}\\b\\.?\\s*([^()[\\]]+)(?:\\)|\\])',
-      // Takes the hyphen in front along and stops at any bracket: `(Artist Remix - feat. Artist)`
-      '(?:\\s+(?:[-–—]\\s*)?|^){{p}}\\b\\.?\\s*(.+?)(?=\\s+(?:[-–—]\\s*)?\\b(?:feat|ft|prod|remix|vs|with)\\b|\\s*[()[\\]]|$)',
+      // Takes the hyphen or comma in front along and stops at any bracket: `(Artist Remix - feat. Artist)`
+      '(?:,?\\s+(?:[-–—]\\s*)?|^){{p}}\\b\\.?\\s*(.+?)(?=\\s+(?:[-–—]\\s*)?\\b(?:feat|ft|prod|remix|vs|with)\\b|\\s*[()[\\]]|$)',
     ],
   ),
   'Remix': [
@@ -43,11 +47,12 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
         `(?:\\s+|^)-\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*(.+?)(?=\\s*[\\[\\(]|$)`,
       ],
     ),
-    // (Artist Remix)
+    // (Artist Remix), but not (Artist's Title Remix), which the next group reads.
+    // A name does not end in "the", so "Radio" stays in (TV On The Radio Remix)
     ...buildCreditRegexes(
       ['remix', 'rmx', 're-mix'],
       [
-        '(?:\\(|\\[)\\s*([^()[\\]]+)\\s+{{p}}\\b\\s*(?:\\)|\\])',
+        `(?:\\(|\\[)(?!\\s*(?:${REMIX_KIND}\\s+)+{{p}}\\b)(?![^()[\\]]+'s\\s)\\s*([^()[\\]]+?)(?<!\\bthe)\\s+(?:${REMIX_KIND}\\s+)*{{p}}\\b\\s*(?:\\)|\\])`,
       ],
     ),
     // (Artist's Remix)

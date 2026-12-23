@@ -62,6 +62,10 @@ describe('cleanString', () => {
 });
 
 describe('capitalizeString', () => {
+  it('keeps the casing of words spelled with a dollar sign', () => {
+    expect(capitalizeString('Artist $tar')).toBe('Artist $tar');
+  });
+
   it('standardizes basic track titles to Title Case', () => {
     expect(capitalizeString('yet another track')).toBe('Yet Another Track');
     expect(capitalizeString('LIVE AT LONDON')).toBe('Live At London');

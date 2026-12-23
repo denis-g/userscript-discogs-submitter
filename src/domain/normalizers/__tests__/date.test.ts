@@ -16,6 +16,18 @@ describe('normalizeReleaseDate', () => {
     expect(normalizeReleaseDate('5/8/2024')).toBe('2024-08-05');
   });
 
+  it('keeps the day and month of the German 7digital date (DD.MM.YYYY)', () => {
+    expect(normalizeReleaseDate('08.11.2019')).toBe('2019-11-08');
+  });
+
+  it('normalizes the Dutch 7digital date (DD-MM-YYYY)', () => {
+    expect(normalizeReleaseDate('08-11-2019')).toBe('2019-11-08');
+  });
+
+  it('keeps the day and month of the 7digital date of Singapore (YYYY/MM/DD)', () => {
+    expect(normalizeReleaseDate('2021/02/26')).toBe('2021-02-26');
+  });
+
   it('normalizes Juno Download date formats (DD Mmmm, YYYY)', () => {
     expect(normalizeReleaseDate('14 April, 2011')).toBe('2011-04-14');
     expect(normalizeReleaseDate('14 April 2011')).toBe('2011-04-14');

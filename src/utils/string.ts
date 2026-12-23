@@ -99,6 +99,11 @@ export function capitalizeString(text: string | null | undefined): string {
         return word;
       }
 
+      // The dollar sign stands for a letter: "Ty Dolla $ign", "A$AP Rocky"
+      if (/\$\p{L}/u.test(word)) {
+        return word;
+      }
+
       // Match non-letter/non-number at the start and end of the word
       // and the core word in the middle
       const match = word.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}](?:.*?[\p{L}\p{N}])?)([^\p{L}\p{N}]*)$/iu);

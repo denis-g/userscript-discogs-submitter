@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { groupExtraArtists, normalizeArtists, normalizeMainArtists, parseArtists } from '../artists';
+import { creditListedRemixers, groupExtraArtists, normalizeArtists, normalizeMainArtists, parseArtists } from '../artists';
+
+describe('creditListedRemixers', () => {
+  it.each([
+    ['the first artist, who remixes a track of their own', ['Artist One', 'Artist Two'], 'Title (Artist One\'s Title Remix)'],
+    ['an artist whose name is only a part of a word', ['Artist One', 'Art'], 'Title (Artful Remix)'],
+    ['an artist named in the title but not as a remixer', ['Artist One', 'Artist Two'], 'Artist Two (Live)'],
+  ])('keeps %s', (_case, names, title) => {
+    const artists = names.map(name => ({ name, join: ',' }));
+
+    expect(creditListedRemixers(artists, title, [])).toEqual(artists);
+  });
+
+  it('keeps another remixer whose name is a part of the listed one', () => {
+    const credits = [{ name: 'Artist', role: 'Remix' }];
+
+    creditListedRemixers([{ name: 'Artist One', join: ',' }, { name: 'Artist Two', join: ',' }], 'Title (Artist & Artist Two Remix)', credits);
+
+    expect(credits.map(({ name }) => name)).toEqual(['Artist', 'Artist Two']);
+  });
+
+  it('replaces a credit that holds only a part of the listed name', () => {
+    const credits = [{ name: 'Artist', role: 'Remix' }];
+
+    creditListedRemixers([{ name: 'Artist One', join: ',' }, { name: 'Artist\'s Name', join: ',' }], 'Title (Artist\'s Name Remix)', credits);
+
+    expect(credits).toEqual([{ name: 'Artist\'s Name', role: 'Remix' }]);
+  });
+});
 
 describe('normalizeArtists', () => {
   it('returns one blank editable artist when the store gives none', () => {

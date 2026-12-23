@@ -1,4 +1,4 @@
-import type { ArtistCredit } from '@/types';
+import type { ArtistCredit, TrackData } from '@/types';
 import { ARTIST_CREDIT_ROLES, ARTIST_JOINERS, joinerPattern, oxfordPattern, REMOVE_FROM_ARTIST, VARIOUS_ARTISTS } from '@/config';
 import { capitalizeString, cleanString } from '@/utils/string';
 
@@ -204,6 +204,74 @@ export function normalizeArtists(artists: string | string[] | null | undefined, 
   }
 
   return parseArtists(Array.isArray(artists) ? artists.filter(Boolean).join(', ') : artists, extraArtists);
+}
+
+/**
+ * Builds the pattern of a name as whole words.
+ */
+function createNameRegex(name: string): RegExp {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapedName}(?![\\p{L}\\p{N}])`, 'iu');
+}
+
+/**
+ * Checks whether a text has the name as whole words.
+ */
+function hasName(text: string, name: string): boolean {
+  return createNameRegex(name).test(text);
+}
+
+/**
+ * Moves the remixers from the track artists to the credits, for a store that lists them together.
+ * A remixer is an artist named in the brackets of a version: `(Artist Two Club Remix)`. The first
+ * artist stays: a store lists the performer there, who may remix the track too.
+ *
+ * @param artists - The artists of the track.
+ * @param title - The normalized track title.
+ * @param extraArtists - The credits of the track; the listed name replaces a longer or a shorter one.
+ * @returns The artists without the remixers.
+ */
+export function creditListedRemixers(artists: ArtistCredit[], title: string, extraArtists: ArtistCredit[]): ArtistCredit[] {
+  const versions = title.match(/[([][^()[\]]*\b(?:remix|rmx|mix|edit|rework|version|dub)\b[^()[\]]*[)\]]/gi) ?? [];
+  const remixers = artists.slice(1).filter(({ name }) => name && versions.some(version => hasName(version, name)));
+
+  if (remixers.length === 0) {
+    return artists;
+  }
+
+  // A shorter credit is a cut name, unless the version names it on its own too
+  const otherNames = remixers.reduce((text, { name }) => text.replace(createNameRegex(name), ''), versions.join(' '));
+  const isListed = (name: string) => remixers.some(remixer => hasName(name, remixer.name) || (hasName(remixer.name, name) && !hasName(otherNames, name)));
+  const otherCredits = extraArtists.filter(({ name, role }) => role !== 'Remix' || !isListed(name));
+
+  extraArtists.splice(0, extraArtists.length, ...otherCredits, ...remixers.map(({ name }) => ({ name, role: 'Remix' })));
+
+  return closeArtistList(artists.filter(artist => !remixers.includes(artist)));
+}
+
+/**
+ * Leaves out the release artists who only remix its tracks or are featured on them.
+ *
+ * @param artists - The artists of the release.
+ * @param tracks - The parsed tracks, with the guests in their credits.
+ * @returns The artists without the guests, or the same list when nobody else is in it.
+ */
+export function removeReleaseGuests(artists: ArtistCredit[], tracks: TrackData[]): ArtistCredit[] {
+  const performers = new Set(tracks.flatMap(track => track.artists.map(({ name }) => name.toLowerCase())));
+  const guests = new Set(tracks.flatMap(track => track.extraartists
+    .filter(({ role }) => role === 'Remix' || role === 'Featuring')
+    .map(({ name }) => name.toLowerCase())));
+  const others = artists.filter(({ name }) => performers.has(name.toLowerCase()) || !guests.has(name.toLowerCase()));
+
+  return others.length > 0 ? closeArtistList(others) : artists;
+}
+
+/**
+ * Gives the last artist the default joiner: the artist it led to may be gone.
+ */
+function closeArtistList(artists: ArtistCredit[]): ArtistCredit[] {
+  return artists.map((artist, index) => (index === artists.length - 1 ? { ...artist, join: ',' } : artist));
 }
 
 /**

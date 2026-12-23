@@ -3,14 +3,14 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const DATE_PATTERNS = [
   // 05 Aug 2024 or Aug 2024 - Bandcamp
   /(?:(?<day>\d{1,2})\s+)?(?<month>[a-z]{3,})\s+(?<year>\d{4})/i,
-  // 05/08/2024 - 7digital
-  /(?<day>\d{1,2})\/(?<month>\d{1,2})\/(?<year>\d{4})/,
+  // 05/08/2024, 05.08.2024 or 05-08-2024 - 7digital
+  /(?<day>\d{1,2})[/.-](?<month>\d{1,2})[/.-](?<year>\d{4})/,
   // 14 April, 2011 - Juno Download
   /(?<day>\d{1,2})\s+(?<month>[a-z]{3,}),?\s+(?<year>\d{4})/i,
   // JUN 17 2021 or June 17, 2021 - Amazon Music
   /(?<month>[a-z]{3,})\s+(?<day>\d{1,2}),?\s+(?<year>\d{4})/i,
-  // Released 2021-11-12 - HDtracks
-  /^(?:Released )?(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})/,
+  // Released 2021-11-12 - HDtracks, 2021/11/12 - 7digital in Singapore
+  /^(?:Released )?(?<year>\d{4})[-/](?<month>\d{2})[-/](?<day>\d{2})/,
   // 1954, 2009
   /(?<![\d-])\b(?<year>(?:19|20)\d{2})\b(?![\d-])/,
 ];
