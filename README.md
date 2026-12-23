@@ -22,13 +22,13 @@ It extracts metadata from the source page, normalizes it to meet Discogs formatt
 | Store             | Release page URL pattern            | Catalog Number | BPM info | 24-bit | Hi-Res Cover | Web Archive |
 | ----------------- |-------------------------------------| :------------: | :------: | :----: |:------------:|:-----------:|
 | **Bandcamp**      | `*.bandcamp.com/album/*`, `*.bandcamp.com/track/*` |       🟡       |    🟡    |   ✅   |       ✅      |     ✅       |
-| **Qobuz**         | `*.qobuz.com/*`                     |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
-| **Juno Download** | `*.junodownload.com/*`              |       ✅       |    ✅    |   ❌   |      ❌       |      ❌      |
-| **Beatport**      | `*.beatport.com/*`                  |       ✅       |    ✅    |   ✅   |      ✅       |      ❌      |
+| **Qobuz**         | `www.qobuz.com/*/album/*`           |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
+| **Juno Download** | `*.junodownload.com/products/*`     |       ✅       |    ✅    |   ❌   |      ❌       |      ❌      |
+| **Beatport**      | `*.beatport.com/release/*/*`        |       ✅       |    ✅    |   ✅   |      ✅       |      ❌      |
 | **7digital**      | `*.7digital.com/artist/*/release/*` |       ❌       |    ❌    |   ✅   |      ❌       |      ❌      |
-| **Amazon Music**  | `*.amazon.*/*`                      |       ❌       |    ❌    |   ❌   |      ❌       |      ❌      |
-| **Bleep**         | `bleep.com/*`                       |       ✅       |    ❌    |   ✅   |      ❌       |      🟡      |
-| **HDtracks**      | `*.hdtracks.com/*`                  |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
+| **Amazon Music**  | `music.amazon.*/albums/*`, `www.amazon.*/music/player/albums/*` |       ❌       |    ❌    |   ❌   |      ❌       |      ❌      |
+| **Bleep**         | `bleep.com/release/*`               |       ✅       |    ❌    |   ✅   |      ❌       |      🟡      |
+| **HDtracks**      | `*.hdtracks.com/#/album/*`          |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
 
 <div><sup><strong>Bandcamp</strong>: Catalog number and BPM extraction relies on both the release credits and description.</sup></div>
 <div><sup><strong>Juno Download</strong>: Cover art maximum size is 700x700.</sup></div>
@@ -158,9 +158,9 @@ Compiled By, Artwork, Producer, Mastered By, Written-By
 1. Open a music release page on any supported store.
 2. Click the **Discogs Submitter** button (usually located near the album buy/download controls).
 3. The floating widget will appear and parse the data automatically.
-4. **Review and Edit:** All fields in the preview area are manually editable. If the script misses something or formats it incorrectly, you can fix it directly in the widget. Use the **Restore** button (↺) to revert an original field to its parsed value (added entries have no Restore button), the **Add** button (+) to append a new artist or credit, and the **Remove** button (×) to delete one. The **Restore all** button (next to Submit) discards every edit and reverts the whole release to the parsed data.
+4. **Review and Edit:** All fields in the preview area are manually editable. If the script misses something or formats it incorrectly, you can fix it directly in the widget. Use the **Restore** button (↺) to revert an original field to its parsed value (added entries have no Restore button), the **Add** button (+) to append a new artist or credit, and the **Remove** button (×) to delete one. The **Restore all** button (next to Submit) discards every edit and reverts the whole release to the parsed data. Moving to another page of the store closes the widget and discards the edits.
 5. **Format & Description:** Select the primary **Format** (e.g., `WAV`, `FLAC`, `MP3`) and any additional **Descriptions** (e.g., `24-bit`, `Album`, `EP`). For MP3, you can specify the bitrate (default is `320 kbps`) in the free-text field.
-6. **Submit to Discogs:** Click **Submit to Discogs** to create your draft. A new tab will open with the Discogs release editor.
+6. **Submit to Discogs:** Click **Submit to Discogs** to create your draft. A new tab will open with the Discogs release editor. If Discogs does not confirm the draft (e.g., on a timeout), check your drafts before submitting again: it may already exist.
 
 ## Installation
 

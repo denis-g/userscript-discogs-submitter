@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { bleep } from '..';
 
 describe('bleep provider', () => {
-  it('should have correct ID and test regex', () => {
-    expect(bleep.id).toBe('bleep');
-    expect(bleep.test('https://bleep.com/release/123-artist-title')).toBe(true);
-    expect(bleep.test('https://bleep.com/tracks/123')).toBe(true);
-    expect(bleep.test('https://google.com')).toBe(false);
+  it.each([
+    ['https://bleep.com/release/123-artist-title', true],
+    ['https://web.archive.org/web/20200101000000/https://bleep.com/release/123-artist-title', true],
+    ['https://bleep.com/stream/new-arrivals', false],
+    ['https://bleep.com/', false],
+    ['https://google.com', false],
+  ])('is offered only on release pages: %s', (url, expected) => {
+    expect(bleep.test(url)).toBe(expected);
   });
 
   it('should parse release data correctly', async () => {

@@ -14,7 +14,7 @@ import { matchUrls } from '@/utils/url';
 export const hdtracks: StoreAdapter = {
   id: 'hdtracks',
   test: matchUrls(
-    'https://*.hdtracks.com/*',
+    'https://*.hdtracks.com/*#/album/*',
   ),
   supports: {
     formats: ['WAV', 'DSF'],

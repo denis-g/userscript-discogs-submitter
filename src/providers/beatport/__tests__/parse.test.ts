@@ -1,21 +1,44 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { networkRequest } from '@/libs/network';
-import { getReleaseIdFromUrl } from '@/utils/url';
 import { beatport } from '..';
 
 vi.mock('@/libs/network');
-vi.mock('@/utils/url', async (importActual) => {
-  const actual = await importActual<typeof import('@/utils/url')>();
 
-  return {
-    ...actual,
-    getReleaseIdFromUrl: vi.fn(),
-  };
-});
+/** Puts the script on the given Beatport page. */
+function openPage(path: string): void {
+  (globalThis as any).unsafeWindow = { location: new URL(path, 'https://www.beatport.com') };
+}
 
 describe('beatport provider', () => {
+  beforeEach(() => {
+    vi.mocked(networkRequest).mockReset();
+  });
+
+  afterEach(() => {
+    delete (globalThis as any).unsafeWindow;
+  });
+
+  it.each([
+    '/track/track-one/999',
+    '/artist/release/55',
+    '/',
+  ])('offers and requests nothing on a page whose ID is not a release ID: %s', async (path) => {
+    openPage(path);
+
+    expect(beatport.test(unsafeWindow.location.href)).toBe(false);
+    await expect(beatport.parse()).rejects.toThrow('not a Beatport release page');
+    expect(networkRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'https://www.beatport.com/release/album-title/1368940',
+    'https://www.beatport.com/es/release/album-title/1368940/?utm_source=x#tracks',
+  ])('is offered on a release page: %s', (url) => {
+    expect(beatport.test(url)).toBe(true);
+  });
+
   it('should parse release data from API responses', async () => {
-    vi.mocked(getReleaseIdFromUrl).mockReturnValue('1368940');
+    openPage('/release/album-title/1368940');
     vi.mocked(networkRequest).mockImplementation(async (options) => {
       const url = typeof options.url === 'string' ? options.url : '';
 
@@ -64,7 +87,7 @@ describe('beatport provider', () => {
   });
 
   it('should filter out featured/remix artists from main track artists', async () => {
-    vi.mocked(getReleaseIdFromUrl).mockReturnValue('987654');
+    openPage('/es/release/release-title/987654/?utm_source=x#tracks');
     vi.mocked(networkRequest).mockImplementation(async (options) => {
       const url = typeof options.url === 'string' ? options.url : '';
 

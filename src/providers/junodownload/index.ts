@@ -37,8 +37,8 @@ async function getData(): Promise<JunoTrackItem[]> {
 export const junodownload: StoreAdapter = {
   id: 'junodownload',
   test: matchUrls(
-    'https://*.junodownload.com/*',
-    'https://web.archive.org/web/*/*://*.junodownload.com/*',
+    'https://*.junodownload.com/products/*',
+    'https://web.archive.org/web/*/*://*.junodownload.com*/products/*',
   ),
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],

@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { hdtracks } from '..';
 
 describe('hdtracks provider', () => {
+  it.each([
+    ['https://www.hdtracks.com/#/album/0123456789abcdef01234567', true],
+    ['https://www.hdtracks.com/#/artist/0123456789abcdef01234567', false],
+    ['https://www.hdtracks.com/', false],
+  ])('is offered only on release pages: %s', (url, expected) => {
+    expect(hdtracks.test(url)).toBe(expected);
+  });
+
   it('should parse release data from DOM', async () => {
     document.body.innerHTML = `
       <div class="list-page">

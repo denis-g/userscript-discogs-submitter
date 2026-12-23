@@ -41,7 +41,7 @@ async function getData(): Promise<Record<string, any> | null> {
 export const qobuz: StoreAdapter = {
   id: 'qobuz',
   test: matchUrls(
-    'https://*.qobuz.com/*',
+    'https://www.qobuz.com/*/album/*',
   ),
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],

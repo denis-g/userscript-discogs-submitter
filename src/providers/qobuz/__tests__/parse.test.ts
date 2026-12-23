@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { qobuz } from '..';
 
 describe('qobuz provider', () => {
+  it.each([
+    ['https://www.qobuz.com/us-en/album/album-title-artist-name/0000000000001', true],
+    ['https://www.qobuz.com/us-en/interpreter/artist-name/123', false],
+    ['https://www.qobuz.com/us-en/shop', false],
+  ])('is offered only on release pages: %s', (url, expected) => {
+    expect(qobuz.test(url)).toBe(expected);
+  });
+
   it('should parse release data from JSON-LD and DOM', async () => {
     document.body.innerHTML = `
       <script type="application/ld+json">

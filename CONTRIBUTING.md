@@ -54,7 +54,7 @@ Where to put what:
 Adding a new digital store is the most common way to contribute. Please follow these steps:
 
 1.  **Create the adapter folder:** `src/providers/[storename]/index.ts`. Implement the `StoreAdapter` interface (`id`, `test`, `supports`, `parse`).
-2.  **URL matching:** Use `matchUrls(...)` from `@/utils/url` in the `test` predicate to declare which page URLs the provider handles.
+2.  **URL matching:** Use `matchUrls(...)` from `@/utils/url` in the `test` predicate to declare which page URLs the provider handles. Match only release pages, or the button is offered where there is nothing to parse. Keep `match` in `vite.config.js` wide for a store that changes pages without a reload: the script must already run on the page the user comes from. See `src/providers/qobuz/index.ts`; `src/providers/beatport/index.ts` uses a regular expression instead, as it also takes the release ID from the URL.
 3.  **Implement parsing:** Extract data into the `ReleaseData` structure inside `parse()`. Reuse normalizers from `@/domain/normalizers/`.
 4.  **Register:** Add your provider to the `list` in `src/providers/index.ts`.
 5.  **Test:** Create `src/providers/[storename]/__tests__/parse.test.ts` with mock DOM data. Add `// @vitest-environment happy-dom` at the top if you touch the DOM.

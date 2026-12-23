@@ -3,7 +3,12 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeTitle } from '@/domain/normalizers/titles';
 import { networkRequest } from '@/libs/network';
-import { getReleaseIdFromUrl, matchUrls } from '@/utils/url';
+
+/**
+ * Matches a release page (`/release/<slug>/<id>`, with an optional locale prefix) and captures its ID.
+ * Track, artist, and label paths end with an ID too, but the API would resolve it to an unrelated release.
+ */
+const RELEASE_URL_PATTERN = /^https:\/\/(?:[^/]+\.)?beatport\.com(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]+\/(\d+)\/?(?:[?#].*)?$/i;
 
 /**
  * Fetches required tokens and loads store metadata arrays via API endpoints.
@@ -13,10 +18,10 @@ import { getReleaseIdFromUrl, matchUrls } from '@/utils/url';
  * @throws {Error} When the anonymous access token request fails.
  */
 async function getData(): Promise<BeatportReleaseData> {
-  const releaseId = getReleaseIdFromUrl();
+  const releaseId = unsafeWindow.location.href.match(RELEASE_URL_PATTERN)?.[1];
 
   if (!releaseId) {
-    throw new Error(`[Discogs Submitter] Release ID not found`);
+    throw new Error('This is not a Beatport release page. Open a release and try again.');
   }
 
   const accessTokenResponse = await networkRequest<{ access_token: string }>({
@@ -57,9 +62,7 @@ async function getData(): Promise<BeatportReleaseData> {
  */
 export const beatport: StoreAdapter = {
   id: 'beatport',
-  test: matchUrls(
-    'https://*.beatport.com/*',
-  ),
+  test: url => RELEASE_URL_PATTERN.test(url),
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },

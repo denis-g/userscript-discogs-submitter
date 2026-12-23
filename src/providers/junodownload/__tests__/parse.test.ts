@@ -15,6 +15,15 @@ vi.mock('@/utils/url', async (importActual) => {
 });
 
 describe('juno download provider', () => {
+  it.each([
+    ['https://www.junodownload.com/products/artist-name-album-title/1234567-02/', true],
+    ['https://web.archive.org/web/20200101000000/http://www.junodownload.com:80/products/album-title/1234567-02/', true],
+    ['https://www.junodownload.com/artists/Artist+Name/', false],
+    ['https://www.junodownload.com/', false],
+  ])('is offered only on release pages: %s', (url, expected) => {
+    expect(junodownload.test(url)).toBe(expected);
+  });
+
   it('should parse release data from API and DOM', async () => {
     vi.mocked(getReleaseIdFromUrl).mockReturnValue('123456');
     vi.mocked(networkRequest).mockResolvedValue({

@@ -14,8 +14,8 @@ import { matchUrls } from '@/utils/url';
 export const bleep: StoreAdapter = {
   id: 'bleep',
   test: matchUrls(
-    'https://bleep.com/*',
-    'https://web.archive.org/web/*/*://bleep.com/*',
+    'https://bleep.com/release/*',
+    'https://web.archive.org/web/*/*://bleep.com*/release/*',
   ),
   supports: {
     formats: ['WAV', 'FLAC', 'MP3'],
