@@ -13,6 +13,27 @@ describe('bleep provider', () => {
     expect(bleep.test(url)).toBe(expected);
   });
 
+  it.each([
+    ['https://d1rgjmn2wmqeif.cloudfront.net/r/g/606319.jpg', 'https://d1rgjmn2wmqeif.cloudfront.net/r/s/606319.jpg', 'https://d1rgjmn2wmqeif.cloudfront.net/r/b/606319.jpg'],
+    // The archive may not hold the other sizes
+    ['https://web.archive.org/web/2020im_/https://d1rgjmn2wmqeif.cloudfront.net/r/g/1.jpg', 'https://web.archive.org/web/2020im_/https://d1rgjmn2wmqeif.cloudfront.net/r/g/1.jpg', 'https://web.archive.org/web/2020im_/https://d1rgjmn2wmqeif.cloudfront.net/r/g/1.jpg'],
+  ])('takes the largest cover instead of the medium one of the page: %s', async (image, thumb, cover) => {
+    document.body.innerHTML = `<div class="product-page"><div class="main-product-image"><img src="${image}"></div></div>`;
+
+    const result = await bleep.parse();
+
+    expect(result.thumb).toBe(thumb);
+    expect(result.cover).toBe(cover);
+  });
+
+  it('credits the remixer named in the release title', async () => {
+    document.body.innerHTML = '<div class="product-page"><div class="product-details"><h1 class="release-title">Album (Someone Remix)</h1></div></div>';
+
+    const result = await bleep.parse();
+
+    expect(result.extraartists).toMatchObject([{ name: 'Someone', role: 'Remix' }]);
+  });
+
   it('should parse release data correctly', async () => {
     document.body.innerHTML = `
       <div class="product-page">

@@ -25,11 +25,15 @@ export const bleep: StoreAdapter = {
     const albumMainArtistsSource = albumMainArtistsRaw.length > 0
       ? albumMainArtistsRaw
       : getTextFromTag('.product-page .product-details .artist a');
-    const smallCover = getTextFromTag('.product-page .main-product-image img', null, 'src')?.replace('/b/', '/s/') || null;
-    const albumCover = getTextFromTag('.product-page .main-product-image img', null, 'src');
+    const pageCover = getTextFromTag('.product-page .main-product-image img', null, 'src');
+    // The image server keeps three sizes: `/r/s/`, `/r/g/` (on the page) and `/r/b/`. An archived
+    // address does not match: the archive may hold only the size of the page.
+    const sizePattern = /^(https:\/\/[^/]+\/r\/)[a-z](?=\/)/;
+    const smallCover = pageCover?.replace(sizePattern, '$1s') ?? null;
+    const albumCover = pageCover?.replace(sizePattern, '$1b') ?? null;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(albumMainArtistsSource, albumExtraArtists);
-    const albumTitle = normalizeTitle(getTextFromTag('.product-page .product-details .release-title'));
+    const albumTitle = normalizeTitle(getTextFromTag('.product-page .product-details .release-title'), albumExtraArtists);
     const albumLabel = getTextFromTag('.product-page .product-details .label');
     const labelNumber = getTextFromTag('.product-page .product-details .catalogue-number');
     const albumReleased = normalizeReleaseDate(getTextFromTag('.product-page .product-details .product-release-date'));
