@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.4.0
+// @version      3.5.0
 // @author       Denis G. <https://github.com/denis-g>
-// @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.
+// @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks, Boomkat and submit releases to Discogs.
 // @license      MIT
 // @icon         https://raw.githubusercontent.com/denis-g/userscript-discogs-submitter/master/src/assets/icons/logo.svg
 // @homepage     https://github.com/denis-g/userscript-discogs-submitter
@@ -23,6 +23,7 @@
 // @match        https://bleep.com/*
 // @match        https://web.archive.org/web/*/*://bleep.com*/*
 // @match        https://*.hdtracks.com/*
+// @match        https://boomkat.com/*
 // @match        https://*.amazon.co.jp/*
 // @match        https://*.amazon.com/*
 // @match        https://*.amazon.ae/*
@@ -60,6 +61,7 @@
 // @connect      m.media-amazon.com
 // @connect      cloudfront.net
 // @connect      cdn.hdtracks.com
+// @connect      images.boomkat.com
 // @grant        GM_info
 // @grant        GM_openInTab
 // @grant        GM_setClipboard
@@ -368,7 +370,7 @@
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.4.0",
+        VERSION: info?.script?.version || "3.5.0",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -654,8 +656,9 @@
     }
     function normalizeReleaseDate(date) {
         if (!date) return null;
+        const plainDate = date.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, "$1");
         for (const pattern of DATE_PATTERNS) {
-            const groups = date.match(pattern)?.groups;
+            const groups = plainDate.match(pattern)?.groups;
             if (!groups) continue;
             if (!groups.month) return groups.year;
             const month = parseMonth(groups.month);
@@ -702,6 +705,12 @@
         if (extraArtists) title = extractExtraArtists(title, extraArtists, ["Remix"]);
         title = title.replace(/(\S)([[(])/g, "$1 $2");
         return cleanString(title) || "";
+    }
+    function normalizeAlbumTitle(rawTitle, extraArtists) {
+        const titleCredits = [];
+        const title = normalizeTitle(rawTitle, titleCredits);
+        extraArtists.push(...titleCredits.filter(({ name, role }) => role !== "Remix" && !extraArtists.some((existing) => existing.name === name && existing.role === role)));
+        return title;
     }
     function splitArtistTitle(rawTitle, defaultArtists, extraArtists) {
         let cleanTitleForSplit = separateVersionFromFeat(rawTitle || "");
@@ -865,7 +874,7 @@
                 cover: albumCover,
                 extraartists: albumExtraArtists,
                 artists: normalizeMainArtists([data[0].release.artist.name], albumExtraArtists),
-                title: normalizeTitle(data[0].release.title, albumExtraArtists),
+                title: normalizeAlbumTitle(data[0].release.title, albumExtraArtists),
                 label: data[0].release.label.name,
                 released: normalizeReleaseDate(getReleaseDate()),
                 tracks: data.map((track, index) => {
@@ -889,7 +898,7 @@
         const albumThumb = getTextFromTag("[data-testid=\"Tile_ImageBackground\"] img", null, "src");
         const albumExtraArtists = [];
         const albumArtists = normalizeMainArtists(getTextFromTag("[data-testid=\"PageHeaderMetadata_Primary\"]"), albumExtraArtists);
-        const albumTitle = normalizeTitle(getTextFromTag("[data-testid=\"PageHeaderMetadata_Headline\"]"), albumExtraArtists);
+        const albumTitle = normalizeAlbumTitle(getTextFromTag("[data-testid=\"PageHeaderMetadata_Headline\"]"), albumExtraArtists);
         const copyright = Array.from(document.querySelectorAll("div")).find((element) => element.children.length === 0 && /^\s*[℗©]/.test(element.textContent));
         const albumTracks = Array.from(document.querySelectorAll("[data-testid=\"ListItem,album-descriptive-row-item\"]")).map((track, index) => {
             const trackExtraArtists = [];
@@ -920,7 +929,7 @@
         const albumCover = getTextFromTag("#main_content music-detail-header", null, "image-src");
         const albumExtraArtists = [];
         const albumArtists = normalizeMainArtists(getTextFromTag("#main_content music-detail-header", null, "primary-text"), albumExtraArtists);
-        const albumTitle = normalizeTitle(getTextFromTag("#main_content music-detail-header", null, "headline"), albumExtraArtists);
+        const albumTitle = normalizeAlbumTitle(getTextFromTag("#main_content music-detail-header", null, "headline"), albumExtraArtists);
         const albumLabel = stripCopyright(getTextFromTag("#main_content .music-tertiary-text"));
         let albumTracks = [];
         let albumReleased = getTextFromTag("#main_content music-detail-header", null, "tertiary-text");
@@ -1092,7 +1101,7 @@
                 if (trimmedLine) normalizeTitle(trimmedLine, albumExtraArtists);
             });
             const albumArtists = normalizeMainArtists(isWebarchive() ? getTextFromTag("[itemtype*=\"MusicGroup\"] meta[itemprop=\"name\"]", null, "content") || getTextFromTag("#name-section [itemprop=\"byArtist\"]") || getTextFromTag("#name-section h3 > span:last-of-type") : getTextFromTag("#name-section [itemprop=\"byArtist\"]") || getTextFromTag("#name-section h3 > span:last-of-type") || getTextFromTag("#band-name-location .title"), albumExtraArtists);
-            const albumTitle = normalizeTitle(getTextFromTag("#name-section .trackTitle"), albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(getTextFromTag("#name-section .trackTitle"), albumExtraArtists);
             let albumTracks = Array.from(document.querySelectorAll("#track_table .track_row_view")).map((track, index) => {
                 const trackPosition = `${index + 1}`;
                 const trackExtraArtists = [];
@@ -1208,7 +1217,7 @@
             const smallCover = data.image.dynamic_uri?.replace("{w}", "350")?.replace("{h}", "350");
             const albumCover = data.image.uri;
             const albumExtraArtists = [];
-            const albumTitle = normalizeTitle(data.name, albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(data.name, albumExtraArtists);
             const albumLabel = data.label.name;
             const labelNumber = data.catalog_number;
             const albumReleased = data.publish_date;
@@ -1276,7 +1285,7 @@
             const albumCover = pageCover?.replace(sizePattern, "$1b") ?? null;
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(albumMainArtistsSource, albumExtraArtists);
-            const albumTitle = normalizeTitle(getTextFromTag(".product-page .product-details .release-title"), albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(getTextFromTag(".product-page .product-details .release-title"), albumExtraArtists);
             const albumLabel = getTextFromTag(".product-page .product-details .label");
             const labelNumber = getTextFromTag(".product-page .product-details .catalogue-number");
             const albumReleased = normalizeReleaseDate(getTextFromTag(".product-page .product-details .product-release-date"));
@@ -1325,6 +1334,75 @@
             };
         }
     };
+    function findCover() {
+        for (const script of document.querySelectorAll("script[type=\"application/ld+json\"]")) {try {
+            const variants = (JSON.parse(script.textContent ?? "")["@graph"] ?? []).find(({ url }) => url && new URL(url).pathname === unsafeWindow.location.pathname)?.hasVariant ?? [];
+            const variant = variants.find(({ category }) => category === "Digital music download") ?? variants[0];
+            if (variant?.image) return variant.image;
+        } catch {}}
+        return null;
+    }
+    function findTracklist(formatName) {
+        const tracklists = Array.from(document.querySelectorAll(".tracklisting-container"));
+        const formatId = Array.from(document.querySelectorAll("select[data-select-switcher-target] option")).find((option) => cleanString(option.textContent) === formatName)?.value;
+        return tracklists.find((tracklist) => tracklist.getAttribute("data-switcher-id") === formatId) ?? tracklists[0];
+    }
+    var boomkat = {
+        id: "boomkat",
+        test: matchUrls("https://boomkat.com/artists/*/releases/*/*"),
+        hasRelease: () => document.querySelector(".tracklisting-container li") !== null,
+        supports: { formats: [
+            "WAV",
+            "FLAC",
+            "AIFF",
+            "ALAC",
+            "MP3"
+        ] },
+        parse: async () => {
+            const variants = Array.from(document.querySelectorAll("[data-role=\"product-variant\"]"));
+            const download = variants.find((variant) => /^(?:mp3|lossless)/i.test(getTextFromTag("h4 span", variant) ?? ""));
+            const variant = download ?? variants[0];
+            const variantName = variant ? getTextFromTag("h4 span", variant) : null;
+            const variantDetails = variant ? getTextFromTag("p", variant) : null;
+            const tracklist = findTracklist(download ? "Download" : variantName);
+            if (!tracklist) throw new Error("No tracklist found on the page.");
+            const albumCover = findCover() ?? getTextFromTag("#release_gallery_image_0 img", null, "src");
+            const albumExtraArtists = [];
+            const albumArtists = normalizeMainArtists(getTextFromTag("[data-role=\"release-header-grid\"] h1"), albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(getTextFromTag("[data-role=\"release-header-grid\"] [data-role=\"title\"]"), albumExtraArtists);
+            const labelBlock = Array.from(document.querySelectorAll("[data-role=\"release-details\"] > span")).find((block) => /^label:/i.test(cleanString(block.textContent) ?? ""));
+            const albumLabel = labelBlock ? getTextFromTag("a", labelBlock) : null;
+            const [labelNumber, releaseDate] = (variantDetails ?? "").split(/\|?\s*release date:/i);
+            const albumTracks = Array.from(tracklist.querySelectorAll("li")).map((track, index) => {
+                const trackExtraArtists = [];
+                const titleRow = track.querySelector("span.tabular-nums")?.parentElement ?? track;
+                const linkedTitle = getTextFromTag("a", titleRow);
+                const plainText = cleanString(getVisibleText(titleRow));
+                const trackArtistsRaw = linkedTitle && plainText?.replace(/^[-–—]\s*/, "");
+                const trackArtists = trackArtistsRaw ? normalizeArtists(trackArtistsRaw, trackExtraArtists) : albumArtists;
+                const trackTitle = normalizeTitle(linkedTitle || plainText, trackExtraArtists);
+                const trackDuration = normalizeDuration(getTextFromTag("div.tabular-nums", track));
+                return {
+                    pos: `${index + 1}`,
+                    extraartists: trackExtraArtists,
+                    artists: trackArtists,
+                    title: trackTitle,
+                    duration: trackDuration
+                };
+            });
+            return {
+                thumb: albumCover,
+                cover: albumCover,
+                extraartists: albumExtraArtists,
+                artists: albumArtists,
+                title: albumTitle,
+                label: albumLabel,
+                number: cleanString(labelNumber),
+                released: normalizeReleaseDate(cleanString(releaseDate)),
+                tracks: albumTracks
+            };
+        }
+    };
     var hdtracks = {
         id: "hdtracks",
         test: matchUrls("https://*.hdtracks.com/*#/album/*"),
@@ -1341,7 +1419,7 @@
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(getTextFromTag(".list-info .list-artist", context), albumExtraArtists);
             const rawTitle = getTextFromTag(".list-info .list-title h2", context);
-            const albumTitle = normalizeTitle(rawTitle, albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(rawTitle, albumExtraArtists);
             const albumLabel = getTextFromTag(".list-info .list-artist + p", context);
             const albumReleased = normalizeReleaseDate(getTextFromTag(".list-content .list-footer p:first-child", context));
             const albumTracks = Array.from((context || document).querySelectorAll(".tracks-table .list:not(.tracks-table-header) > ul > li")).map((track, index) => {
@@ -1386,7 +1464,7 @@
             const albumCover = getTextFromTag("img[data-src-full]", release, "data-src-full") || smallCover;
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(getTextFromTag(".product-artist, #product_heading_artist", release), albumExtraArtists);
-            const albumTitle = normalizeTitle(getTextFromTag(".product-title a, #product_heading_title a", release), albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(getTextFromTag(".product-title a, #product_heading_title a", release), albumExtraArtists);
             const albumLabel = getTextFromTag(".product-label, #product_heading_label", release);
             const albumReleased = normalizeReleaseDate(getTextFromTag("[itemprop=\"datePublished\"]", release));
             const isCompilation = albumArtists[0]?.name === "Various";
@@ -1488,7 +1566,7 @@
             const albumCover = smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, "_max$1") || null;
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(getTextFromTag(".album-meta__title .artist-name"), albumExtraArtists);
-            const albumTitle = normalizeTitle(getTextFromTag(".album-meta__title .album-title"), albumExtraArtists);
+            const albumTitle = normalizeAlbumTitle(getTextFromTag(".album-meta__title .album-title"), albumExtraArtists);
             const albumLabel = getTextFromTag(".album-meta__item a[href*=\"/label/\"]");
             const albumReleased = data?.releaseDate || null;
             const albumTracks = trackItems.map((track, index) => {
@@ -1532,7 +1610,8 @@
             sevendigital,
             amazonmusic,
             bleep,
-            hdtracks
+            hdtracks,
+            boomkat
         ],
         detectByLocation: () => DigitalStoreRegistry.list.find((provider) => provider.test(unsafeWindow.location.href)),
         getStyles: (storeId) => PROVIDER_STYLES[storeId]
@@ -3014,6 +3093,11 @@
             this.composeControllers();
             this.bindEvents();
         }
+        mount() {
+            if (this.element.isConnected) return;
+            document.getElementById(USERSCRIPT.ID)?.remove();
+            document.body.appendChild(this.element);
+        }
         open(store) {
             this.state.currentDigitalStore = store;
             this.element.classList.add("is-open");
@@ -3046,7 +3130,7 @@
             const wrapper = document.createElement("div");
             renderTemplate(template_default, data, wrapper);
             this.element = wrapper.firstElementChild;
-            document.body.appendChild(this.element);
+            this.mount();
         }
         getThumb() {
             const thumb = this.state.editedData?.thumb ?? null;
@@ -3205,7 +3289,7 @@
                 this.debounceTimer = setTimeout(handlers.onMutate, MUTATION_DEBOUNCE_MS);
             };
             this.mutationObserver = new MutationObserver(handleMutation);
-            this.mutationObserver.observe(document.body, {
+            this.mutationObserver.observe(document.documentElement, {
                 childList: true,
                 subtree: true
             });
@@ -3297,13 +3381,18 @@
             });
         }
         refreshInjection() {
+            mountSvgSprite();
+            this.widget.mount();
             const store = DigitalStoreRegistry.detectByLocation();
-            if (!store) {
+            if (!store || store.hasRelease?.() === false) {
                 this.injectButton.element.remove();
                 removeProviderStyles();
                 return;
             }
-            if (!this.injectButton.element.isConnected) document.body.appendChild(this.injectButton.element);
+            if (!this.injectButton.element.isConnected) {
+                document.querySelector(".discogs-submitter__inject")?.remove();
+                document.body.appendChild(this.injectButton.element);
+            }
             injectProviderStyles(store.id, DigitalStoreRegistry.getStyles(store.id));
         }
         handleUrlChange() {
