@@ -7,7 +7,8 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.{test,spec}.{js,ts}'],
     pool: 'threads',
-    isolate: false,
+    // Shared workers leak module mocks and running observers from one test file into the next.
+    isolate: true,
     alias: {
       '~': path.resolve(__dirname, './'),
       '@': path.resolve(__dirname, './src'),
