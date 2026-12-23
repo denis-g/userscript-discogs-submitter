@@ -12,6 +12,8 @@ export default antfu(
       semi: true,
       overrides: {
         'style/max-len': ['off'],
+        // Keep short ternaries and lists on one line
+        'antfu/reasonable-newline': 'off',
       },
     },
     formatters: {

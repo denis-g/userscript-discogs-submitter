@@ -9,7 +9,7 @@ Thank you for your interest in contributing! This project follows strict enginee
     git clone https://github.com/denis-g/userscript-discogs-submitter.git
     cd userscript-discogs-submitter
     ```
-2.  **Install dependencies:**
+2.  **Install dependencies** (Node.js >= 22.22.1, `nvm install` reads `.nvmrc`):
     ```bash
     npm install
     ```

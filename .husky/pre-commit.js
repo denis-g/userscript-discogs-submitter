@@ -5,17 +5,16 @@ import process from 'node:process';
 const BUILD_ARTIFACT = 'discogs-submitter.user.js';
 
 /**
- * Extracts the minimum required Node.js major version from `package.json` `engines.node`.
+ * Extracts the minimum required Node.js version from `package.json` `engines.node`.
  * Falls back to `0` if the field is missing or unparseable so the check becomes a no-op.
  *
- * @returns The required major version, or `0` when nothing is declared.
+ * @returns The required version, or `0` when nothing is declared.
  */
 function getMinNodeVersion() {
   const pkg = JSON.parse(readFileSync('./package.json', 'utf8'));
   const engines = pkg.engines?.node || '';
-  const major = engines.match(/\d+/);
 
-  return major ? Number.parseInt(major[0], 10) : 0;
+  return engines.match(/\d+(?:\.\d+)*/)?.[0] ?? '0';
 }
 
 /**
@@ -23,11 +22,11 @@ function getMinNodeVersion() {
  */
 function checkNodeVersion() {
   const minNodeVersion = getMinNodeVersion();
-  const currentMajor = Number.parseInt(process.versions.node.split('.')[0], 10);
 
-  if (currentMajor < minNodeVersion) {
+  // `numeric` compares each version part as a number: 22.9.0 is lower than 22.22.1
+  if (process.versions.node.localeCompare(minNodeVersion, undefined, { numeric: true }) < 0) {
     console.error(`\x1B[31m[Husky] Error: Node.js v${minNodeVersion} or higher is required.\x1B[0m`);
-    console.error(`\x1B[31m[Husky] Current version: v${process.version}\x1B[0m`);
+    console.error(`\x1B[31m[Husky] Current version: ${process.version}\x1B[0m`);
 
     process.exit(1);
   }

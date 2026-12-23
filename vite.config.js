@@ -1,10 +1,7 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import monkey from 'vite-plugin-monkey';
 import pkg from './package.json' with { type: 'json' };
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [
@@ -107,11 +104,6 @@ export default defineConfig({
     emptyOutDir: false,
     minify: false,
     cssMinify: true,
-    rollupOptions: {
-      output: {
-        manualChunks: undefined,
-      },
-    },
     target: ['esnext'],
     // Specify minimum supported browsers
     // https://caniuse.com/mdn-css_properties_field-sizing_content
@@ -122,8 +114,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '~': path.resolve(__dirname, './'),
-      '@': path.resolve(__dirname, './src'),
+      '~': path.resolve(import.meta.dirname, './'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
 });

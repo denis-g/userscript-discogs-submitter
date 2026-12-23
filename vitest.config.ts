@@ -10,8 +10,8 @@ export default defineConfig({
     // Shared workers leak module mocks and running observers from one test file into the next.
     isolate: true,
     alias: {
-      '~': path.resolve(__dirname, './'),
-      '@': path.resolve(__dirname, './src'),
+      '~': path.resolve(import.meta.dirname, './'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
 });
