@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { qobuz } from '..';
 
 describe('qobuz provider', () => {
@@ -49,6 +49,129 @@ describe('qobuz provider', () => {
     expect(result.tracks[0].title).toBe('Track One');
     expect(result.cover).toBe('cover_max.jpg');
     expect(result.thumb).toBe('cover_600.jpg');
+  });
+
+  describe('an album longer than one page of tracks', () => {
+    const TRACK = '<div class="player__item"><div class="track__item--name">Track</div></div>';
+
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (globalThis as any).unsafeWindow;
+    });
+
+    /** Shows the first 50 tracks of 120; the loader of the page adds up to 50 more per call, later. */
+    function openLongAlbum(available: number): void {
+      vi.useFakeTimers();
+      document.body.innerHTML = `<div id="playerTracks" data-nbtracks="120">${TRACK.repeat(50)}</div>`;
+
+      const list = document.querySelector('#playerTracks')!;
+
+      (globalThis as any).unsafeWindow = {
+        infiniteScroll: () => setTimeout(() => {
+          list.insertAdjacentHTML('beforeend', TRACK.repeat(Math.min(50, available - list.children.length)));
+        }, 300),
+      };
+    }
+
+    it('is parsed with all its tracks', async () => {
+      openLongAlbum(120);
+
+      const loading = qobuz.beforeParse!();
+
+      await vi.runAllTimersAsync();
+      await loading;
+
+      expect((await qobuz.parse()).tracks).toHaveLength(120);
+    });
+
+    it('is loaded with the button "See more" when the page has no loader function', async () => {
+      openLongAlbum(120);
+
+      const { infiniteScroll } = (globalThis as any).unsafeWindow;
+
+      (globalThis as any).unsafeWindow = {};
+      document.body.insertAdjacentHTML('beforeend', '<button class="player-more__button"></button>');
+      document.querySelector('.player-more__button')!.addEventListener('click', infiniteScroll);
+
+      const loading = qobuz.beforeParse!();
+
+      await vi.runAllTimersAsync();
+      await loading;
+
+      expect((await qobuz.parse()).tracks).toHaveLength(120);
+    });
+
+    it('is refused instead of parsed in part when the tracks do not load', async () => {
+      openLongAlbum(100);
+
+      const loading = qobuz.beforeParse!();
+
+      await vi.runAllTimersAsync();
+      await loading;
+
+      await expect(qobuz.parse()).rejects.toThrow('100 of 120');
+    });
+  });
+
+  it('gives a remix the artist of the album when the page names only the remixer', async () => {
+    document.body.innerHTML = `
+      <div class="album-meta__title"><span class="artist-name">Artist One</span></div>
+      <div id="playerTracks">
+        <div class="player__item">
+          <div class="track__item--name">Track One (Artist Two Remix)</div>
+          <div class="track__item--artist">Artist Two</div>
+        </div>
+      </div>
+    `;
+
+    const [track] = (await qobuz.parse()).tracks;
+
+    expect(track.artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    expect(track.extraartists).toEqual([{ name: 'Artist Two', role: 'Remix' }]);
+  });
+
+  it('gives a remix the artist of the album when another version gives no credit', async () => {
+    document.body.innerHTML = `
+      <div class="album-meta__title"><span class="artist-name">The Artist One</span></div>
+      <div id="playerTracks">
+        <div class="player__item">
+          <div class="track__item--name">Track One (Artist Two Remix)</div>
+          <div class="track__item--artist">Artist Two</div>
+        </div>
+        <div class="player__item">
+          <div class="track__item--name">Track One (Artist Three Edit)</div>
+          <div class="track__item--artist">Artist Three</div>
+        </div>
+        <div class="player__item">
+          <div class="track__item--name">Track One</div>
+          <div class="track__item--artist">Artist One</div>
+        </div>
+      </div>
+    `;
+
+    const [track] = (await qobuz.parse()).tracks;
+
+    expect(track.artists).toEqual([{ name: 'The Artist One', join: ',' }]);
+  });
+
+  it('keeps the artist of a remix on a mix of tracks by other artists', async () => {
+    document.body.innerHTML = `
+      <div class="album-meta__title"><span class="artist-name">Artist One</span></div>
+      <div id="playerTracks">
+        <div class="player__item">
+          <div class="track__item--name">Track One (Artist Two Remix)</div>
+          <div class="track__item--artist">Artist Two</div>
+        </div>
+        <div class="player__item">
+          <div class="track__item--name">Track Two</div>
+          <div class="track__item--artist">Artist Three</div>
+        </div>
+      </div>
+    `;
+
+    const [track] = (await qobuz.parse()).tracks;
+
+    expect(track.artists).toEqual([{ name: 'Artist Two', join: ',' }]);
   });
 
   it.each([
