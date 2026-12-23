@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.3.12
+// @version      3.3.13
 // @author       Denis G. <https://github.com/denis-g>
 // @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.
 // @license      MIT
@@ -363,7 +363,7 @@
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.3.12",
+        VERSION: info?.script?.version || "3.3.13",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -781,7 +781,7 @@
         element.addEventListener("keydown", (event) => {
             if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                handler();
+                if (!event.repeat) handler();
             }
         });
     }
@@ -2628,20 +2628,27 @@
     };
     var template_default$1 = "<svg class=\"discogs-submitter__button is-icon is-large is-danger\" role=\"button\" tabindex=\"0\" data-field=\"country\" title=\"Restore all original data\" aria-label=\"Restore all original data\" hidden><use href=\"#ds-rotate-left\"></use></svg>\n<div class=\"discogs-submitter__button is-full is-large is-primary\" role=\"button\" tabindex=\"0\" aria-label=\"Submit release to Discogs\" hidden>Submit to Discogs</div>\n";
     var MIN_STEP_DURATION_MS = 5e3;
+    var DISCOGS_POST_RETRIES = 0;
+    var DISCOGS_POST_TIMEOUT_MS = 6e4;
     var SubmissionController = class {
         state;
         slot;
         loader;
         status;
         onRestoreAll;
+        isStatusVisible;
         submitButton = null;
         restoreAllButton = null;
-        constructor(state, slot, loader, status, onRestoreAll) {
+        isSubmitting = false;
+        submittedRelease = null;
+        missedFailure = null;
+        constructor(state, slot, loader, status, onRestoreAll, isStatusVisible) {
             this.state = state;
             this.slot = slot;
             this.loader = loader;
             this.status = status;
             this.onRestoreAll = onRestoreAll;
+            this.isStatusVisible = isStatusVisible;
             if (!this.slot) return;
             renderTemplate(template_default$1, {}, this.slot, { replace: true });
             this.submitButton = this.slot.querySelector(".discogs-submitter__button.is-primary");
@@ -2660,7 +2667,16 @@
         }
         async submit() {
             if (!this.state.currentPayload) return;
+            if (this.isSubmitting) {
+                if (!this.isSubmittedReleaseShown()) this.status.set("The previous release is still being sent to Discogs. Please try again in a moment.", "warning");
+                return;
+            }
+            this.isSubmitting = true;
+            this.submittedRelease = this.state.originalData;
             this.loader.setActive(true, "Sending to Discogs...");
+            const coverUrl = this.state.editedData?.cover;
+            const title = this.state.editedData?.title;
+            const getReleaseLabel = () => this.isSubmittedReleaseShown() && this.isStatusVisible() ? "" : ` for "${escapeHtml(title)}"`;
             let coverUploadFailed = false;
             let releaseId = null;
             try {
@@ -2673,10 +2689,9 @@
                     data: formData,
                     responseType: "json",
                     cookiePartition: void 0
-                }));
+                }, DISCOGS_POST_RETRIES, DISCOGS_POST_TIMEOUT_MS));
                 if (!jsonData?.id) throw new Error("Response missing release ID");
                 releaseId = jsonData.id;
-                const coverUrl = this.state.editedData?.cover;
                 if (coverUrl && !isHttpUrl(coverUrl)) {
                     console.warn("[Discogs Submitter] Skipping cover upload: unsupported URL scheme:", coverUrl);
                     coverUploadFailed = true;
@@ -2695,25 +2710,43 @@
                             url: `https://www.discogs.com/release/${releaseId}/images/upload`,
                             data: imageFormData,
                             cookiePartition: void 0
-                        });
+                        }, DISCOGS_POST_RETRIES, DISCOGS_POST_TIMEOUT_MS);
                     });
                 } catch (imageError) {
                     console.error("[Discogs Submitter] Cover upload failed:", imageError);
                     coverUploadFailed = true;
                 }}
                 GM_openInTab(`https://www.discogs.com/release/edit/${releaseId}`, true);
-                if (coverUploadFailed) this.status.set("Draft created, but cover upload failed!<br /><strong><em>Please review your draft before publishing on Discogs!</em></strong>", "warning");
-                else this.status.restoreReady();
+                if (coverUploadFailed) this.reportFailure(`Draft created${getReleaseLabel()}, but cover upload failed!<br /><strong><em>Please review your draft before publishing on Discogs!</em></strong>`, "warning");
+                else if (this.isSubmittedReleaseShown()) this.status.restoreReady();
             } catch (error) {
                 let errorMessage = error.message || String(error);
                 if (errorMessage.includes("404")) errorMessage = "This usually means you are not logged in or use Containers, Incognito, or strict tracking protection.";
-                this.status.set(`Failed to create Discogs draft:<br />${escapeHtml(errorMessage)}`, "error");
+                else if (!/HTTP Error: 4\d\d/.test(errorMessage)) errorMessage += ". The draft may still have been created: check your drafts on Discogs before submitting again.";
+                this.reportFailure(`Failed to create Discogs draft${getReleaseLabel()}:<br />${escapeHtml(errorMessage)}`, "error");
             } finally {
-                this.loader.setActive(false);
+                this.isSubmitting = false;
+                if (this.isSubmittedReleaseShown()) this.loader.setActive(false);
             }
         }
+        showMissedFailure() {
+            if (this.missedFailure && this.isStatusVisible()) {
+                this.status.set(this.missedFailure.message, this.missedFailure.kind);
+                this.missedFailure = null;
+            }
+        }
+        reportFailure(message, kind) {
+            this.status.set(message, kind);
+            if (!this.isStatusVisible()) {this.missedFailure = {
+                message,
+                kind
+            };}
+        }
+        isSubmittedReleaseShown() {
+            return this.state.originalData === this.submittedRelease;
+        }
         async runStep(message, operation) {
-            this.loader.setLabel(message);
+            if (this.isSubmittedReleaseShown()) this.loader.setLabel(message);
             const startTime = Date.now();
             const result = await operation();
             const elapsed = Date.now() - startTime;
@@ -2754,6 +2787,8 @@
         status;
         preview;
         submission;
+        parseId = 0;
+        isParsing = false;
         constructor(hooks = {}) {
             this.hooks = hooks;
         }
@@ -2780,9 +2815,12 @@
         }
         reset() {
             if (this.elements.widget) this.elements.widget.classList.remove("is-open");
+            this.parseId++;
+            this.isParsing = false;
             this.state.currentPayload = null;
             this.state.originalData = null;
             this.state.editedData = null;
+            this.loader.setActive(false);
             this.preview.clear();
             this.status.set("Ready to parse...", "info");
             this.submission.setHidden(true);
@@ -2824,7 +2862,7 @@
                 this.header.updateCover();
                 this.submission.setHidden(false);
             } });
-            this.submission = new SubmissionController(this.state, this.footer.actionsSlot, this.loader, this.status, () => void this.resetEditsToOriginal());
+            this.submission = new SubmissionController(this.state, this.footer.actionsSlot, this.loader, this.status, () => void this.resetEditsToOriginal(), () => Boolean(this.elements.widget?.classList.contains("is-open") && !this.isParsing));
         }
         primeFormatDefaults() {
             this.state.selectedFormat = this.state.currentDigitalStore?.supports?.formats?.[0] || "WAV";
@@ -2839,15 +2877,22 @@
             this.status.set(this.status.getReadyMessage(), "success");
         }
         async startParsing() {
-            if (!this.state.currentDigitalStore) return;
+            const store = this.state.currentDigitalStore;
+            if (!store) return;
+            const parseId = ++this.parseId;
+            this.isParsing = true;
             this.status.set("Parsing current release...", "info");
             this.loader.setActive(true);
+            this.state.currentPayload = null;
+            this.state.originalData = null;
+            this.state.editedData = null;
             this.submission.setHidden(true);
             this.preview.clear();
             this.status.clearRawJson();
             try {
-                await this.state.currentDigitalStore.beforeParse?.();
-                const data = await this.state.currentDigitalStore.parse();
+                await store.beforeParse?.();
+                const data = await store.parse();
+                if (parseId !== this.parseId) return;
                 data.country = "Worldwide";
                 const primaryArtistName = (data.artists?.[0]?.name || "").trim();
                 data.label = normalizeLabel(data.label, primaryArtistName);
@@ -2871,6 +2916,7 @@
                 await this.preview.render();
                 this.status.set(this.status.getReadyMessage(), "success");
             } catch (error) {
+                if (parseId !== this.parseId) return;
                 this.state.currentPayload = null;
                 this.state.originalData = null;
                 this.state.editedData = null;
@@ -2878,7 +2924,11 @@
                 this.status.set(escapeHtml(errorMessage), "error");
                 this.status.setRawError(`URL: ${unsafeWindow.location.href}\nVersion: ${USERSCRIPT.VERSION}\nError Trace:\n${error.stack || error}`);
             } finally {
-                this.loader.setActive(false);
+                if (parseId === this.parseId) {
+                    this.isParsing = false;
+                    this.loader.setActive(false);
+                    if (this.state.originalData) this.submission.showMissedFailure();
+                }
             }
         }
         bindEvents() {
