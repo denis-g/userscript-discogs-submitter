@@ -14,7 +14,7 @@ async function respond({ url }: { url: string }): Promise<unknown> {
   }
 
   if (url.includes('/tracks')) {
-    return { results: [] };
+    return { results: [{ name: 'Track', mix_name: '', artists: [{ name: 'Artist Name' }], length: '3:00' }] };
   }
 
   return {

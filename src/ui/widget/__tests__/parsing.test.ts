@@ -12,7 +12,7 @@ function createRelease(title: string): ReleaseData {
     extraartists: [],
     label: 'Label Name',
     released: '2024-08-05',
-    tracks: [],
+    tracks: [{ pos: '1', artists: [], extraartists: [], title: 'Track One', duration: '3:00' }],
   };
 }
 
@@ -109,6 +109,14 @@ describe('widget parsing', () => {
 
     expect(document.querySelector('.discogs-submitter__loader__cover')).toBeNull();
     expect(document.querySelector('.discogs-submitter__loader__icon')).not.toBeNull();
+  });
+
+  it('refuses a page without tracks instead of showing an empty release', async () => {
+    widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => ({ ...createRelease('Release'), tracks: [] }) });
+    await settle();
+
+    expect(getShownTitle()).toBeUndefined();
+    expect(getStatus()?.textContent).toContain('No release found');
   });
 
   it('keeps the newer release when an older parse finishes later', async () => {

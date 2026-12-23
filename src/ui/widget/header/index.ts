@@ -18,13 +18,15 @@ export interface HeaderHooks {
  * Owns the widget header subtree: title, dock-left/right buttons, close button,
  * and the cover (release thumbnail when available, logo fallback otherwise — both
  * declared inline in `template.html` via `data-if`). The header has no static
- * regions to preserve, so every refresh re-renders the whole template and re-binds
+ * regions to preserve, so a new thumbnail re-renders the whole template and re-binds
  * activation handlers on the new buttons.
  */
 export class HeaderController {
   private readonly slot: HTMLElement;
   private readonly hooks: HeaderHooks;
   private readonly getThumb: () => string | null | undefined;
+  /** The thumbnail of the last render; `undefined` before the first one. */
+  private shownThumb: string | null | undefined;
 
   /**
    * @param slot - The `.discogs-submitter__header` element in the widget shell.
@@ -41,14 +43,23 @@ export class HeaderController {
 
   /**
    * Re-renders the header with the current thumbnail and re-binds activation handlers.
-   * Idempotent — safe to call repeatedly as `editedData.thumb` changes.
+   * Does nothing while the thumbnail stays the same: an edit is rendered between the press and the
+   * release of a header button, and a replaced button would lose the click.
    */
   public updateCover(): void {
+    const thumb = this.getThumb() ?? null;
+
+    if (thumb === this.shownThumb) {
+      return;
+    }
+
+    this.shownThumb = thumb;
+
     renderTemplate(
       template,
       {
         scriptName: USERSCRIPT.NAME,
-        thumb: this.getThumb(),
+        thumb,
       },
       this.slot,
       { replace: true },

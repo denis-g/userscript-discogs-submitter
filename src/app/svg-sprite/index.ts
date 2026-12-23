@@ -1,4 +1,5 @@
 import iconBug from '@/assets/icons/bug.svg?raw';
+import iconCalendar from '@/assets/icons/calendar.svg?raw';
 import iconChevronDown from '@/assets/icons/chevron-down.svg?raw';
 import iconClose from '@/assets/icons/close.svg?raw';
 import imageLogo from '@/assets/icons/logo.svg?raw';
@@ -20,6 +21,7 @@ const ICON_REGISTRY: Record<string, string> = {
   'ds-icon-chevron-down': iconChevronDown,
   'ds-square-check': iconSquareCheck,
   'ds-rotate-left': iconRotateLeft,
+  'ds-icon-calendar': iconCalendar,
   'ds-icon-plus': iconPlus,
   'ds-icon-trash': iconTrash,
 };

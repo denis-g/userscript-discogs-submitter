@@ -1,9 +1,11 @@
 import type {
+  ArtistCredit,
   BuildPayloadOptions,
   DiscogsPayload,
   DiscogsPayloadData,
   DiscogsTrack,
   ReleaseData,
+  TrackData,
 } from '@/types';
 import { groupExtraArtists } from '@/domain/normalizers/artists';
 import { extractFormatFromTitle, resolveFormatText } from '@/domain/normalizers/format';
@@ -54,20 +56,7 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
     finalReleaseArtists = firstTrackArtists;
   }
 
-  // Check if the final release artists match the track artists (for deduplication).
-  // Sort the release names once, then compare element-wise instead of stringifying per track.
-  const releaseArtistNames = finalReleaseArtists.map(artist => (artist.name || '').trim().toLowerCase()).sort();
-  const allTracksMatchRelease = tracks.length > 0 && tracks.every((track) => {
-    const trackArtists = track.artists || [];
-
-    if (trackArtists.length !== releaseArtistNames.length) {
-      return false;
-    }
-
-    const trackArtistNames = trackArtists.map(artist => (artist.name || '').trim().toLowerCase()).sort();
-
-    return trackArtistNames.every((name, index) => name === releaseArtistNames[index]);
-  });
+  const allTracksMatchRelease = hasReleaseArtists(tracks, finalReleaseArtists);
   // Label logic: Default to "Not On Label" if missing.
   const labelName = data.label || 'Not On Label';
   const releaseFormat = options?.descriptions || extractFormatFromTitle(data.title);
@@ -118,4 +107,23 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
     full_data: JSON.stringify(payload),
     sub_notes: payload.submissionNotes,
   };
+}
+
+/**
+ * Tells whether every track has exactly the artists of the release, in any order: such tracks show
+ * and submit no artists of their own. A release artist just added and not named yet does not count.
+ *
+ * @param tracks - The tracks to check.
+ * @param releaseArtists - The artists of the release.
+ */
+function hasReleaseArtists(tracks: Pick<TrackData, 'artists'>[], releaseArtists: ArtistCredit[]): boolean {
+  const toSortedNames = (artists: ArtistCredit[]) => artists.map(artist => (artist.name || '').trim().toLowerCase()).sort();
+  const haveNames = (releaseNames: string[]) => tracks.every((track) => {
+    const trackNames = toSortedNames(track.artists || []);
+
+    return trackNames.length === releaseNames.length && trackNames.every((name, index) => name === releaseNames[index]);
+  });
+  const releaseNames = toSortedNames(releaseArtists);
+
+  return tracks.length > 0 && (haveNames(releaseNames) || haveNames(releaseNames.filter(Boolean)));
 }

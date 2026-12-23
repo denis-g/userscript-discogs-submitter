@@ -87,6 +87,24 @@
   text-align: center;
 }
 
+.discogs-submitter__date {
+  display: inline-flex;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+/* Only the anchor of the native picker: the button above it opens it, the text field shows the date. */
+.discogs-submitter__date__input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .discogs-submitter__results__field {
   display: flex;
   flex-wrap: nowrap;

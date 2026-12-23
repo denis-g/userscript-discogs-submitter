@@ -268,6 +268,10 @@ export class Widget {
         return;
       }
 
+      if (data.tracks.length === 0) {
+        throw new Error('No release found on the page. Wait until it is loaded and try again.');
+      }
+
       // Country is never auto-detected: default every release to "Worldwide" and let the user pick a
       // specific country from the editable select if needed.
       data.country = 'Worldwide';
@@ -280,6 +284,15 @@ export class Widget {
       }
 
       data.label = normalizeLabel(data.label, primaryArtistName);
+
+      // A track without artists has those of the release; "Various" says nothing about a single track
+      if (primaryArtistName && primaryArtistName !== 'Various') {
+        for (const track of data.tracks) {
+          if (!track.artists?.length) {
+            track.artists = data.artists;
+          }
+        }
+      }
 
       this.state.originalData = JSON.parse(JSON.stringify(data));
       this.state.editedData = JSON.parse(JSON.stringify(data));

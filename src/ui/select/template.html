@@ -8,5 +8,10 @@
     <svg class="discogs-submitter__select__arrow" aria-hidden="true"><use href="#ds-icon-chevron-down"></use></svg>
   </div>
 
-  <div class="discogs-submitter__select__list" role="listbox" data-attr="aria-multiselectable:isMultiple"></div>
+  <div class="discogs-submitter__select__list" inert>
+    <var data-if="search">
+      <input class="discogs-submitter__select__search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-attr="placeholder:search|aria-label:search">
+    </var>
+    <div class="discogs-submitter__select__options" role="listbox" data-attr="aria-multiselectable:isMultiple"></div>
+  </div>
 </div>

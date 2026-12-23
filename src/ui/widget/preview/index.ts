@@ -1,11 +1,12 @@
 import type { WidgetState } from '../types';
-import type { ArtistCredit } from '@/types';
+import type { ArtistCredit, DiscogsPayload, ReleaseData } from '@/types';
 import { mapToPayload } from '@/domain/mapper';
 import { resolveFormatText } from '@/domain/normalizers/format';
 import { Select } from '@/ui/select';
 import { getRequiredElement } from '@/utils/dom';
 import { getValueByPath, setValueByPath } from '@/utils/object';
 import { handleFieldKeydown } from './keyboard';
+import { keepFocus, patchChildren } from './patch';
 import { renderFragment } from './renderer';
 import { resolveCollectionPath, resolveEntryRemoval, resolvePath } from './resolver';
 
@@ -18,6 +19,13 @@ export interface PreviewControllerHooks {
   onRendered: (_rawJson: string) => void;
 }
 
+/** What a button of the preview does. */
+type PreviewAction = 'add' | 'remove' | 'date' | 'restore';
+
+function isSameName(left: string | undefined, right: string): boolean {
+  return (left || '').trim().toLowerCase() === right.trim().toLowerCase();
+}
+
 /**
  * Owns the preview pane: maps `editedData` into the Discogs payload, renders the HTML,
  * wires field-level edit/restore handlers, and keeps track artists in sync with release artists.
@@ -28,6 +36,16 @@ export class PreviewController {
   private readonly hooks: PreviewControllerHooks;
   /** Artist/credit entries the user added this session; tracked by reference so they never show a restore button. */
   private readonly addedEntries = new WeakSet<ArtistCredit>();
+  /** The parsed state of every artist/credit entry: its index changes when another one is removed. */
+  private originals = new WeakMap<ArtistCredit, ArtistCredit>();
+  /** The data `originals` was built for. */
+  private originalsSource: ReleaseData | null = null;
+  /** The last name of an entry the user cleared: typing the new one still renames the same artist. */
+  private readonly clearedNames = new WeakMap<ArtistCredit, string>();
+  /** A pointer is pressed in the preview, or Tab is moving the focus: the controls must stay in place. */
+  private isRenderHeld = false;
+  /** An edit was stored while the render was held and is not rendered yet. */
+  private isRenderPending = false;
 
   /**
    * @param state - Shared widget state (read+write).
@@ -41,25 +59,21 @@ export class PreviewController {
   }
 
   /**
-   * Finalizes the Discogs payload from the current `editedData` and renders the preview fragment.
+   * Finalizes the Discogs payload from the current `editedData` and updates the preview in place.
    * Initializes the custom `<select>` widgets and notifies the shell via `hooks.onRendered`.
    */
   public render(): void {
+    this.isRenderPending = false;
+
     if (!this.state.editedData || !this.state.currentDigitalStore) {
       return;
     }
 
-    this.state.formatText = resolveFormatText(this.state.selectedFormat, this.state.formatText);
+    this.collectOriginals();
 
-    this.state.currentPayload = mapToPayload(this.state.editedData, unsafeWindow.location.href, {
-      format: this.state.selectedFormat || 'WAV',
-      descriptions: this.state.selectedDescriptions,
-      formatText: this.state.formatText,
-      country: this.state.editedData.country || '',
-    });
-
-    const previewObject = this.state.currentPayload._previewObject;
+    const previewObject = this.updatePayload(this.state.editedData)._previewObject;
     const rawJsonString = JSON.stringify(previewObject, null, 2);
+    const fresh = document.createElement('div');
 
     renderFragment(
       previewObject,
@@ -69,10 +83,12 @@ export class PreviewController {
         formatText: this.state.formatText,
         supports: this.state.currentDigitalStore.supports || { formats: [] },
       },
-      this.contentElement,
+      fresh,
       this.state.editedData,
       this.addedEntries,
     );
+
+    keepFocus(this.contentElement, () => patchChildren(this.contentElement, fresh));
 
     for (const selector of ['.is-format', '.is-description', '.is-country']) {
       Select.init(getRequiredElement<HTMLSelectElement>(this.contentElement, selector));
@@ -84,11 +100,29 @@ export class PreviewController {
   }
 
   /**
+   * Maps the edited data to the payload that "Submit" sends.
+   */
+  private updatePayload(editedData: ReleaseData): DiscogsPayload {
+    this.state.formatText = resolveFormatText(this.state.selectedFormat, this.state.formatText);
+
+    this.state.currentPayload = mapToPayload(editedData, unsafeWindow.location.href, {
+      format: this.state.selectedFormat || 'WAV',
+      descriptions: this.state.selectedDescriptions,
+      formatText: this.state.formatText,
+      country: editedData.country || '',
+    });
+
+    return this.state.currentPayload;
+  }
+
+  /**
    * Wires every preview-scoped DOM event to the `.discogs-submitter__content` container.
    * Must be called exactly once at widget mount; not safe to call repeatedly
    * (it adds listeners unconditionally with no deduplication).
    */
   public bindEvents(): void {
+    this.contentElement.addEventListener('pointerdown', event => this.trackPointer(event), true);
+
     this.contentElement.addEventListener('change', event => this.handleChange(event));
 
     this.contentElement.addEventListener('click', (event) => {
@@ -104,6 +138,12 @@ export class PreviewController {
 
       if (target.classList.contains('is-edit')) {
         handleFieldKeydown(event);
+
+        // The edit is reported while the focus is on its way: a render now could remove the next control
+        if (event.key === 'Tab' && !this.isRenderHeld) {
+          this.isRenderHeld = true;
+          this.releaseRender();
+        }
 
         return;
       }
@@ -136,6 +176,42 @@ export class PreviewController {
   }
 
   /**
+   * Marks the pointer as pressed until it is released anywhere on the page. The `click` comes right
+   * after the release, so the postponed render waits for the next task. A press that opens the context
+   * menu is not tracked: the menu may take its release.
+   */
+  private trackPointer(event: PointerEvent): void {
+    if (this.isRenderHeld || event.button > 0 || event.ctrlKey) {
+      return;
+    }
+
+    this.isRenderHeld = true;
+
+    const release = () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+
+      this.releaseRender();
+    };
+
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+  }
+
+  /**
+   * Lets the postponed render run once the browser has finished the current action.
+   */
+  private releaseRender(): void {
+    setTimeout(() => {
+      this.isRenderHeld = false;
+
+      if (this.isRenderPending) {
+        this.render();
+      }
+    });
+  }
+
+  /**
    * Clears the preview content so the next parse starts from a blank slate.
    */
   public clear(): void {
@@ -161,7 +237,16 @@ export class PreviewController {
       const value = (target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
 
       this.updateEditedData(target, value);
-      this.render();
+
+      // Pressing a button leaves the edited field first: a render now could move the button away
+      // from the pointer before its click. The payload does not wait: "Submit" may come before the render
+      if (this.isRenderHeld) {
+        this.isRenderPending = true;
+        this.updatePayload(this.state.editedData);
+      }
+      else {
+        this.render();
+      }
     }
   }
 
@@ -179,12 +264,12 @@ export class PreviewController {
 
   /**
    * Maps an event target to the preview action button it belongs to, matching add → remove →
-   * restore in priority order. Shared by the click and keyboard handlers.
+   * date → restore in priority order. Shared by the click and keyboard handlers.
    *
    * @param target - The event target.
    * @returns The matched action kind and its button, or `null` when the target is not an action button.
    */
-  private resolveActionButton(target: HTMLElement): { kind: 'add' | 'remove' | 'restore'; button: HTMLElement } | null {
+  private resolveActionButton(target: HTMLElement): { kind: PreviewAction; button: HTMLElement } | null {
     const addButton = target.closest('.discogs-submitter__button.is-add');
 
     if (addButton) {
@@ -195,6 +280,12 @@ export class PreviewController {
 
     if (removeButton) {
       return { kind: 'remove', button: removeButton as HTMLElement };
+    }
+
+    const dateButton = target.closest('.discogs-submitter__button.is-date');
+
+    if (dateButton) {
+      return { kind: 'date', button: dateButton as HTMLElement };
     }
 
     const restoreButton = target.closest('.discogs-submitter__results__field .discogs-submitter__button');
@@ -212,16 +303,66 @@ export class PreviewController {
    * @param kind - The action kind from `resolveActionButton`.
    * @param button - The button element carrying the action's metadata.
    */
-  private runAction(kind: 'add' | 'remove' | 'restore', button: HTMLElement): void {
+  private runAction(kind: PreviewAction, button: HTMLElement): void {
     if (kind === 'add') {
       this.handleAdd(button);
     }
     else if (kind === 'remove') {
       this.handleRemove(button);
     }
+    else if (kind === 'date') {
+      getRequiredElement<HTMLInputElement>(this.contentElement, 'input.is-date-picker').showPicker();
+    }
     else {
       this.handleRestore(button);
     }
+  }
+
+  /**
+   * Pairs the entries of freshly parsed (or fully restored) data with their originals, while both
+   * still have the same order.
+   */
+  private collectOriginals(): void {
+    const { editedData, originalData } = this.state;
+
+    if (!editedData || !originalData || this.originalsSource === editedData) {
+      return;
+    }
+
+    this.originalsSource = editedData;
+    this.originals = new WeakMap();
+
+    const pair = (entries: ArtistCredit[] = [], originals: ArtistCredit[] = []) => {
+      entries.forEach((entry, index) => {
+        if (originals[index]) {
+          this.originals.set(entry, originals[index]);
+        }
+      });
+    };
+
+    for (const [index, holder] of [editedData, ...editedData.tracks].entries()) {
+      const original = [originalData, ...originalData.tracks][index];
+
+      pair(holder.artists, original?.artists);
+      pair(holder.extraartists, original?.extraartists);
+    }
+  }
+
+  /**
+   * Reads the parsed value of a field.
+   *
+   * @param path - The dot-notation path of the field in `editedData`.
+   */
+  private getOriginalValue(path: string): unknown {
+    const entryMatch = path.match(/^(.*artists\.\d+)\.(\w+)$/);
+
+    if (!entryMatch) {
+      return getValueByPath(this.state.originalData, path);
+    }
+
+    const entry = getValueByPath<ArtistCredit>(this.state.editedData, entryMatch[1]);
+
+    return entry && getValueByPath(this.originals.get(entry), entryMatch[2]);
   }
 
   private handleRestore(element: HTMLElement): void {
@@ -235,20 +376,19 @@ export class PreviewController {
       this.state.formatText = '';
     }
     else {
-      const oldValue = getValueByPath(this.state.editedData, path);
-      const originalValue = getValueByPath(this.state.originalData, path);
-      // Deep copy for object values (e.g. an entire track) so subsequent edits don't mutate originalData
-      const valueToRestore = typeof originalValue === 'object' && originalValue !== null
-        ? JSON.parse(JSON.stringify(originalValue))
-        : originalValue;
+      const originalValue = this.getOriginalValue(path);
+      const entry = this.getNamedEntry(path);
 
-      setValueByPath(this.state.editedData, path, valueToRestore);
+      if (entry && typeof originalValue === 'string') {
+        this.restoreArtist(entry, originalValue);
+      }
+      else {
+        // Deep copy for object values (e.g. an entire track) so subsequent edits don't mutate originalData
+        const valueToRestore = typeof originalValue === 'object' && originalValue !== null
+          ? JSON.parse(JSON.stringify(originalValue))
+          : originalValue;
 
-      // If a release-level artist name was restored, propagate to track artists that still match the pre-restore value
-      const artistMatch = path.match(/^artists\.(\d+)\.name$/);
-
-      if (artistMatch && typeof oldValue === 'string' && typeof valueToRestore === 'string') {
-        this.syncTrackArtists(Number.parseInt(artistMatch[1], 10), oldValue, valueToRestore);
+        setValueByPath(this.state.editedData, path, valueToRestore);
       }
     }
 
@@ -257,7 +397,8 @@ export class PreviewController {
 
   /**
    * Appends a new blank entry to the artist/credit collection targeted by an "add" button and
-   * re-renders. Credits get an empty `role`; artists get a default `,` join.
+   * re-renders. Credits get an empty `role`; artists get a default `,` join. The first field of
+   * the new entry gets the focus.
    *
    * @param element - The add button carrying the collection's `data-field` (and track `data-index`).
    */
@@ -284,6 +425,12 @@ export class PreviewController {
     collection.push(entry);
 
     this.render();
+
+    const entryPath = `${arrayPath}.${collection.length - 1}.`;
+
+    Array.from(this.contentElement.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit'))
+      .find(textarea => resolvePath(textarea).startsWith(entryPath))
+      ?.focus();
   }
 
   /**
@@ -322,32 +469,87 @@ export class PreviewController {
       this.state.formatText = value;
     }
     else {
-      const oldValue = getValueByPath(this.state.editedData, path);
+      const entry = this.getNamedEntry(path);
 
-      setValueByPath(this.state.editedData, path, value);
-
-      // If a release-level artist name was edited, propagate to track artists with the same previous value
-      const artistMatch = path.match(/^artists\.(\d+)\.name$/);
-
-      if (artistMatch && typeof oldValue === 'string') {
-        this.syncTrackArtists(Number.parseInt(artistMatch[1], 10), oldValue, value);
+      if (entry) {
+        this.renameArtist(entry, value);
+      }
+      else {
+        setValueByPath(this.state.editedData, path, value);
       }
     }
   }
 
-  private syncTrackArtists(index: number, oldName: string, newName: string): void {
-    if (!this.state.editedData) {
-      return;
+  /**
+   * Finds the artist or credit whose name a path points to.
+   *
+   * @param path - The dot-notation path of a field.
+   * @returns The entry, or `null` for any other field.
+   */
+  private getNamedEntry(path: string): ArtistCredit | null {
+    const match = path.match(/^(.*artists\.\d+)\.name$/);
+
+    return match ? getValueByPath<ArtistCredit>(this.state.editedData, match[1]) ?? null : null;
+  }
+
+  /**
+   * Collects the entries with the name of the given one from the whole release: its artists, the
+   * track artists and all credits. An entry without a name has no namesakes.
+   *
+   * @param entry - The entry the user edits or restores.
+   */
+  private getNamesakes(entry: ArtistCredit): ArtistCredit[] {
+    const { editedData } = this.state;
+    const name = entry.name.trim() ? entry.name : this.clearedNames.get(entry) ?? '';
+
+    if (!editedData || !name) {
+      return [];
     }
 
-    const trimmedOld = oldName.trim().toLowerCase();
+    return [editedData, ...editedData.tracks]
+      .flatMap(holder => [...holder.artists ?? [], ...holder.extraartists ?? []])
+      .filter(other => isSameName(other.name, name));
+  }
 
-    for (const track of this.state.editedData.tracks) {
-      const trackArtist = track.artists?.[index];
+  /**
+   * Renames an artist in the whole release, so a typo is fixed once, wherever it was noticed.
+   * Clearing a field stays local until the new name is typed.
+   *
+   * @param entry - The edited entry.
+   * @param newName - Its new name.
+   */
+  private renameArtist(entry: ArtistCredit, newName: string): void {
+    if (newName.trim()) {
+      this.getNamesakes(entry).forEach((namesake) => {
+        namesake.name = newName;
+      });
+      this.clearedNames.delete(entry);
+    }
+    else if (entry.name.trim()) {
+      this.clearedNames.set(entry, entry.name);
+    }
 
-      if (trackArtist && (trackArtist.name || '').trim().toLowerCase() === trimmedOld) {
-        trackArtist.name = newName;
+    entry.name = newName;
+  }
+
+  /**
+   * Restores the parsed name in the whole release. An artist that only got the same name by a
+   * rename had another parsed one and is left alone.
+   *
+   * @param entry - The restored entry.
+   * @param originalName - Its parsed name.
+   */
+  private restoreArtist(entry: ArtistCredit, originalName: string): void {
+    for (const namesake of this.getNamesakes(entry)) {
+      const parsedName = this.originals.get(namesake)?.name;
+
+      if (parsedName && isSameName(parsedName, originalName)) {
+        namesake.name = parsedName;
       }
     }
+
+    this.clearedNames.delete(entry);
+
+    entry.name = originalName;
   }
 }

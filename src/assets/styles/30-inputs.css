@@ -76,6 +76,10 @@
       transform: translateY(6px) scale(1);
       visibility: visible;
       opacity: 1;
+      /* Visible at once: the search field cannot take the focus while the list is still hidden. */
+      transition:
+        all 0.3s ease,
+        visibility 0s;
     }
   }
 }
@@ -138,6 +142,25 @@
   color: rgba(var(--ds-palette-secondary-color), 1);
 }
 
+.discogs-submitter__select__search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  outline: none;
+  border: 0;
+  border-bottom: 1px solid rgba(var(--ds-palette-secondary-color), 1);
+  background: rgba(var(--ds-palette-primary-color), 1);
+  padding: 4px;
+  width: 100%;
+  color: rgba(var(--ds-palette-secondary-color), 1);
+  font-size: inherit;
+  font-family: inherit;
+
+  &::placeholder {
+    color: rgba(var(--ds-palette-secondary-color), 0.6);
+  }
+}
+
 .discogs-submitter__select__list__item {
   display: flex;
   flex-wrap: nowrap;
@@ -154,6 +177,11 @@
   &:hover {
     background: rgba(var(--ds-palette-secondary-color), 0.5);
     color: rgba(var(--ds-palette-primary-color), 1);
+  }
+
+  &.is-active {
+    outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
+    outline-offset: -1px;
   }
 
   &.is-selected {
