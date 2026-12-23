@@ -51,8 +51,11 @@ export function normalizeReleaseDate(date: string | null | undefined): string | 
     return null;
   }
 
+  // 28th July 2017 - Boomkat
+  const plainDate = date.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, '$1');
+
   for (const pattern of DATE_PATTERNS) {
-    const groups = date.match(pattern)?.groups;
+    const groups = plainDate.match(pattern)?.groups;
 
     if (!groups) {
       continue;

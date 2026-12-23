@@ -33,6 +33,12 @@ describe('normalizeReleaseDate', () => {
     expect(normalizeReleaseDate('14 April 2011')).toBe('2011-04-14');
   });
 
+  it('keeps the day written as an ordinal number', () => {
+    expect(normalizeReleaseDate('28th July 2017')).toBe('2017-07-28');
+    expect(normalizeReleaseDate('1st August, 2017')).toBe('2017-08-01');
+    expect(normalizeReleaseDate('July 22nd, 2017')).toBe('2017-07-22');
+  });
+
   it('normalizes Amazon Music date formats (Mmm DD YYYY)', () => {
     expect(normalizeReleaseDate('JUN 17 2021')).toBe('2021-06-17');
     expect(normalizeReleaseDate('June 7, 2021')).toBe('2021-06-07');
