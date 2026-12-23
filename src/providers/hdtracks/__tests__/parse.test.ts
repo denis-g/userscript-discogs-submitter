@@ -11,6 +11,25 @@ describe('hdtracks provider', () => {
     expect(hdtracks.test(url)).toBe(expected);
   });
 
+  it('credits the remixer named in the release title', async () => {
+    document.body.innerHTML = `
+      <div class="list-page page-current">
+        <div class="list-info"><div class="list-title"><h2>Album (Someone Remix)</h2></div></div>
+        <div class="tracks-table"><div class="list"><ul><li><div class="item-cell title">Track</div></li></ul></div></div>
+      </div>
+    `;
+
+    const result = await hdtracks.parse();
+
+    expect(result.extraartists).toMatchObject([{ name: 'Someone', role: 'Remix' }]);
+  });
+
+  it('fails while the page has no album yet instead of giving an empty release', async () => {
+    document.body.innerHTML = '<div class="list-page page-current"><div class="list-info"><div class="list-title"><h2></h2></div></div></div>';
+
+    await expect(hdtracks.parse()).rejects.toThrow('No album found');
+  });
+
   it('should parse release data from DOM', async () => {
     document.body.innerHTML = `
       <div class="list-page">

@@ -17,7 +17,7 @@ export const hdtracks: StoreAdapter = {
     'https://*.hdtracks.com/*#/album/*',
   ),
   supports: {
-    formats: ['WAV', 'DSF'],
+    formats: ['WAV', 'FLAC', 'AIFF', 'ALAC', 'DSF'],
   },
   parse: async () => {
     // get current page context
@@ -25,7 +25,8 @@ export const hdtracks: StoreAdapter = {
     const albumCover = getTextFromTag('.list-info .list-cover', context, 'style')?.match(/background-image:\s*url\("?(.*?)"?\)/)?.[1] ?? null;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(getTextFromTag('.list-info .list-artist', context), albumExtraArtists);
-    const albumTitle = normalizeTitle(getTextFromTag('.list-info .list-title h2', context));
+    const rawTitle = getTextFromTag('.list-info .list-title h2', context);
+    const albumTitle = normalizeTitle(rawTitle, albumExtraArtists);
     const albumLabel = getTextFromTag('.list-info .list-artist + p', context);
     const albumReleased = normalizeReleaseDate(getTextFromTag('.list-content .list-footer p:first-child', context));
     const albumTracks = Array.from((context || document).querySelectorAll('.tracks-table .list:not(.tracks-table-header) > ul > li')).map((track: Element, index: number) => {
@@ -43,6 +44,11 @@ export const hdtracks: StoreAdapter = {
         duration: trackDuration,
       };
     });
+
+    // The page is shown before its data has loaded
+    if (!rawTitle || albumTracks.length === 0) {
+      throw new Error('No album found on the page. Wait until it is loaded and try again.');
+    }
 
     return {
       thumb: albumCover,
