@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.3.13
+// @version      3.3.14
 // @author       Denis G. <https://github.com/denis-g>
 // @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks and submit releases to Discogs.
 // @license      MIT
@@ -363,7 +363,7 @@
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.3.13",
+        VERSION: info?.script?.version || "3.3.14",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -2969,15 +2969,21 @@
         600,
         1e3
     ];
+    function getPageUrl(url) {
+        const { origin, pathname, hash } = new URL(url);
+        return `${origin}${pathname}${hash.startsWith("#/") ? hash.split("?")[0] : ""}`;
+    }
     var SpaObserver = class {
         currentUrl;
         mutationObserver = null;
         debounceTimer = null;
         constructor() {
-            this.currentUrl = unsafeWindow.location.href;
+            this.currentUrl = getPageUrl(unsafeWindow.location.href);
         }
         start(handlers) {
+            const checkUrl = () => this.handlePotentialUrlChange(handlers);
             const handleMutation = () => {
+                checkUrl();
                 if (this.debounceTimer) clearTimeout(this.debounceTimer);
                 this.debounceTimer = setTimeout(handlers.onMutate, MUTATION_DEBOUNCE_MS);
             };
@@ -2986,22 +2992,15 @@
                 childList: true,
                 subtree: true
             });
-            this.patchPushState(() => this.handlePotentialUrlChange(handlers));
-            unsafeWindow.addEventListener("popstate", () => this.handlePotentialUrlChange(handlers));
+            unsafeWindow.navigation?.addEventListener("currententrychange", checkUrl);
+            unsafeWindow.addEventListener("popstate", checkUrl);
         }
         handlePotentialUrlChange(handlers) {
-            const newUrl = unsafeWindow.location.href;
+            const newUrl = getPageUrl(unsafeWindow.location.href);
             if (newUrl === this.currentUrl) return;
             this.currentUrl = newUrl;
             handlers.onUrlChange();
             POST_NAVIGATION_DELAYS_MS.forEach((delay) => setTimeout(handlers.onMutate, delay));
-        }
-        patchPushState(onChange) {
-            const originalPushState = history.pushState;
-            history.pushState = (...callArguments) => {
-                originalPushState.apply(history, callArguments);
-                onChange();
-            };
         }
     };
     var GLOBAL_CSS = Object.values([
