@@ -22,29 +22,6 @@ export function matchUrls(...patterns: string[]): (_url: string) => boolean {
 }
 
 /**
- * Extracts the last segment of the URL path (often used as a Release ID).
- *
- * @param url - The URL to extract the ID from. Defaults to current window location.
- * @returns The last segment of the URL path, or null if the path is empty.
- *
- * @example
- * ```typescript
- * const identifier = getReleaseIdFromUrl('https://example.com/release/title/12345');
- * console.log(identifier); // '12345'
- * ```
- */
-export function getReleaseIdFromUrl(url: string = unsafeWindow.location.href): string | null {
-  try {
-    const path = new URL(url).pathname;
-
-    return path.split('/').filter(Boolean).at(-1) || null;
-  }
-  catch {
-    return url.split('/').filter(Boolean).at(-1) || null;
-  }
-}
-
-/**
  * Detects whether the current page is a Wayback Machine snapshot by inspecting
  * `unsafeWindow.location` for a `https://web.archive.org/web/...` URL.
  *

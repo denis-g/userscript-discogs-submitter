@@ -23,7 +23,7 @@ It extracts metadata from the source page, normalizes it to meet Discogs formatt
 | ----------------- |-------------------------------------| :------------: | :------: | :----: |:------------:|:-----------:|
 | **Bandcamp**      | `*.bandcamp.com/album/*`, `*.bandcamp.com/track/*` |       🟡       |    🟡    |   ✅   |       ✅      |     ✅       |
 | **Qobuz**         | `www.qobuz.com/*/album/*`           |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
-| **Juno Download** | `*.junodownload.com/products/*`     |       ✅       |    ✅    |   ❌   |      ❌       |      ❌      |
+| **Juno Download** (closed) | `web.archive.org/web/*/*.junodownload.com/products/*` |       ✅       |    ✅    |   ❌   |      ❌       |      ✅ only      |
 | **Beatport**      | `*.beatport.com/release/*/*`        |       ✅       |    ✅    |   ✅   |      ✅       |      ❌      |
 | **7digital**      | `*.7digital.com/artist/*/release/*` |       ❌       |    ❌    |   ✅   |      ❌       |      ❌      |
 | **Amazon Music**  | `music.amazon.*/albums/*`, `www.amazon.*/music/player/albums/*` |       ❌       |    ❌    |   ❌   |      ❌       |      ❌      |
@@ -31,7 +31,7 @@ It extracts metadata from the source page, normalizes it to meet Discogs formatt
 | **HDtracks**      | `*.hdtracks.com/#/album/*`          |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
 
 <div><sup><strong>Bandcamp</strong>: Catalog number and BPM extraction relies on both the release credits and description.</sup></div>
-<div><sup><strong>Juno Download</strong>: Cover art maximum size is 700x700.</sup></div>
+<div><sup><strong>Juno Download</strong>: The store no longer works. Its releases are available only as pages saved by the Web Archive. Cover art maximum size is 700x700, pages saved before 2020 have only 150x150.</sup></div>
 <div><sup><strong>7digital</strong>: Cover art maximum size is 800x800, definitely available for all releases.</sup></div>
 <div><sup><strong>Web Archive</strong>: Almost all sites had different designs and layouts in different years.</sup></div>
 

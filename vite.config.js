@@ -32,7 +32,6 @@ export default defineConfig({
           'https://web.archive.org/web/*/*://*.bandcamp.com*/album/*',
           'https://web.archive.org/web/*/*://*.bandcamp.com*/track/*',
           'https://*.qobuz.com/*',
-          'https://*.junodownload.com/*',
           'https://web.archive.org/web/*/*://*.junodownload.com*/*',
           'https://*.beatport.com/*',
           'https://*.7digital.com/artist/*/release/*',
@@ -70,9 +69,8 @@ export default defineConfig({
           // Qobuz
           'qobuz.com',
           'static.qobuz.com',
-          // Juno Download
-          'junodownload.com',
-          'imagescdn.junodownload.com',
+          // Covers of archived pages, Juno Download among them
+          'web.archive.org',
           // Beatport
           'beatport.com',
           'api.beatport.com',

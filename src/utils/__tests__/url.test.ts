@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getReleaseIdFromUrl, isHttpUrl, isWebarchive, matchUrls } from '../url';
+import { isHttpUrl, isWebarchive, matchUrls } from '../url';
 
 /** Stubs `unsafeWindow.location.href` for URL-based environment checks in tests. */
 function stubLocation(href: string): void {
@@ -26,13 +26,6 @@ describe('url utilities', () => {
       const matcher = matchUrls('https://EXAMPLE.com/*');
 
       expect(matcher('https://example.com/test')).toBe(true);
-    });
-  });
-
-  describe('getReleaseIdFromUrl', () => {
-    it('extracts the last segment as ID', () => {
-      expect(getReleaseIdFromUrl('https://example.com/release/123456')).toBe('123456');
-      expect(getReleaseIdFromUrl('https://example.com/release/title/123456/')).toBe('123456');
     });
   });
 

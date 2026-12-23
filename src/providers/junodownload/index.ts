@@ -1,88 +1,77 @@
-import type { JunoTrackItem } from './types';
 import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeTitle } from '@/domain/normalizers/titles';
-import { networkRequest } from '@/libs/network';
+import { normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
-import { getReleaseIdFromUrl, matchUrls } from '@/utils/url';
+import { matchUrls } from '@/utils/url';
 
 /**
- * Fetches playlist details array from JunoDownload API.
+ * Reads the catalog number: the text after the "Cat:" label, or its own element before 2020.
  *
- * @returns Array of parsed track items.
+ * @param release - The element with the release.
  */
-async function getData(): Promise<JunoTrackItem[]> {
-  const releaseId = getReleaseIdFromUrl();
+function getCatalogNumber(release: Element | null): string | null {
+  const label = Array.from(release?.querySelectorAll('strong') ?? []).find(element => element.textContent.trim() === 'Cat:');
 
-  if (!releaseId) {
-    throw new Error(`[Discogs Submitter] Release ID not found`);
-  }
-
-  const response = await networkRequest<{ items: JunoTrackItem[] }>({
-    url: `https://www.junodownload.com/api/1.2/playlist/getplaylistdetails/?product_key=${releaseId}&limit=100&output_type=json`,
-    method: 'GET',
-    responseType: 'json',
-  });
-
-  return response.items;
+  return cleanString(label?.nextSibling?.textContent) || getTextFromTag('#product_info_cat_no', release);
 }
 
 /**
  * Adapter configuration for the Juno Download digital store.
+ *
+ * The store is closed and its API with it: only the pages kept by the Web Archive are left. The
+ * selectors cover the layouts since 2020 (`.product-*`) and the one before (`#product_*`).
  * @type {StoreAdapter}
  */
 export const junodownload: StoreAdapter = {
   id: 'junodownload',
   test: matchUrls(
-    'https://*.junodownload.com/products/*',
     'https://web.archive.org/web/*/*://*.junodownload.com*/products/*',
   ),
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },
   parse: async () => {
-    const data = await getData();
-    const smallCover = getTextFromTag('.product-image-for-modal', null, 'src');
-    const albumCover = getTextFromTag('.product-image-for-modal', null, 'data-src-full');
+    const release = document.querySelector('[itemtype$="schema.org/MusicAlbum"]');
+    const smallCover = getTextFromTag('img[itemprop="image"]', release, 'src');
+    const albumCover = getTextFromTag('img[data-src-full]', release, 'data-src-full') || smallCover;
     const albumExtraArtists: ArtistCredit[] = [];
-    const albumArtists = normalizeMainArtists(data[0].releaseArtists.map(artist => artist.name), albumExtraArtists);
-    const albumTitle = normalizeTitle(data[0].releaseTitle, albumExtraArtists);
-    const albumLabel = data[0].label.name;
-    const albumReleased = normalizeReleaseDate(getTextFromTag('#product-page-digi [itemprop="datePublished"]'));
-    let labelNumber = null;
+    const albumArtists = normalizeMainArtists(getTextFromTag('.product-artist, #product_heading_artist', release), albumExtraArtists);
+    // The link alone: the heading may hold a badge too ("EXCLUSIVE")
+    const albumTitle = normalizeTitle(getTextFromTag('.product-title a, #product_heading_title a', release), albumExtraArtists);
+    const albumLabel = getTextFromTag('.product-label, #product_heading_label', release);
+    const albumReleased = normalizeReleaseDate(getTextFromTag('[itemprop="datePublished"]', release));
+    const isCompilation = albumArtists[0]?.name === 'Various';
+    const albumTracks = Array.from(document.querySelectorAll('[id^="title-"][itemprop="name"]')).map((element, index) => {
+      const row = element.closest('.product-tracklist-track, tr');
+      const rawTitle = cleanString(element.textContent) || '';
+      const rawArtist = getTextFromTag('meta[itemprop="byArtist"]', row, 'content');
+      const durationCell = row?.querySelector('meta[itemprop="duration"]')?.parentElement;
+      const trackExtraArtists: ArtistCredit[] = [];
+      let trackArtists = albumArtists;
+      let trackTitle: string;
 
-    Array.from(document.querySelectorAll('#product-page-digi .mb-2')).some((element) => {
-      // Normalize &nbsp; and other entities to ensure regex match
-      const html = (element.innerHTML || '').replace(/&nbsp;/g, ' ');
-      const match = html.match(/<strong>Cat:<\/strong>([^<]+)<br>/i);
-
-      if (match?.[1]) {
-        labelNumber = cleanString(match[1]);
-
-        return true;
+      // Tracks of a compilation are named "Artist - Title"
+      if (rawArtist && rawTitle.startsWith(`${rawArtist} - `)) {
+        trackArtists = normalizeArtists(rawArtist, trackExtraArtists);
+        trackTitle = normalizeTitle(rawTitle.slice(rawArtist.length + 3), trackExtraArtists);
+      }
+      else if (isCompilation) {
+        ({ artists: trackArtists, title: trackTitle } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists));
+      }
+      else {
+        trackTitle = normalizeTitle(rawTitle, trackExtraArtists);
       }
 
-      return false;
-    });
-
-    const albumTracks = data.map((track, index) => {
-      const trackPosition = `${index + 1}`;
-      const trackExtraArtists: ArtistCredit[] = [];
-      const trackArtists = normalizeArtists(track.artists.map(artist => artist.name), trackExtraArtists);
-      const trackTitle = normalizeTitle(track.version ? `${track.title} (${track.version})` : track.title, trackExtraArtists);
-      const trackDuration = normalizeDuration(track.length);
-      const trackBpm = track.bpm;
-
       return {
-        pos: trackPosition,
+        pos: `${index + 1}`,
         extraartists: trackExtraArtists,
         artists: trackArtists,
         title: trackTitle,
-        duration: trackDuration,
-        bpm: trackBpm,
+        duration: normalizeDuration(cleanString(durationCell?.textContent)),
+        bpm: Number.parseInt(durationCell?.nextElementSibling?.textContent ?? '', 10) || undefined,
       };
     });
 
@@ -94,7 +83,7 @@ export const junodownload: StoreAdapter = {
       title: albumTitle,
       label: albumLabel,
       released: albumReleased,
-      number: labelNumber,
+      number: getCatalogNumber(release),
       tracks: albumTracks,
     };
   },
