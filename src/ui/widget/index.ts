@@ -88,6 +88,19 @@ export class Widget {
   }
 
   /**
+   * Adds the widget to the page, again after the store has replaced `<body>`. A copy restored
+   * from the store's page cache has no event listeners and is removed.
+   */
+  public mount(): void {
+    if (this.element.isConnected) {
+      return;
+    }
+
+    document.getElementById(USERSCRIPT.ID)?.remove();
+    document.body.appendChild(this.element);
+  }
+
+  /**
    * Opens the widget and triggers parsing against the given store.
    *
    * @param store - The detected store adapter.
@@ -142,7 +155,7 @@ export class Widget {
 
     this.element = wrapper.firstElementChild as HTMLElement;
 
-    document.body.appendChild(this.element);
+    this.mount();
   }
 
   /**

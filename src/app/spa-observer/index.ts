@@ -19,7 +19,7 @@ function getPageUrl(url: string): string {
  * Callbacks the app registers with the observer.
  */
 export interface SpaObserverHandlers {
-  /** Fired (debounced) on `<body>` mutations — lets the app re-detect the active store after SPA renders. */
+  /** Fired (debounced) on DOM mutations — lets the app re-detect the active store after SPA renders. */
   onMutate: () => void;
   /** Fired when the page changes (`pushState`, `replaceState`, back / forward), not on a new query or anchor. */
   onUrlChange: () => void;
@@ -69,7 +69,8 @@ export class SpaObserver {
 
     this.mutationObserver = new MutationObserver(handleMutation);
 
-    this.mutationObserver.observe(document.body, {
+    // Not `<body>`: a store may replace it on navigation (Turbo), and an observer of the old one goes silent
+    this.mutationObserver.observe(document.documentElement, {
       childList: true,
       subtree: true,
     });

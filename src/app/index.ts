@@ -79,8 +79,12 @@ export class App {
    * already built in the constructor; this method just attaches it to `<body>` (if it isn't already)
    * and injects the matching provider's CSS. On unsupported pages it detaches the button and removes
    * any lingering provider stylesheet. Position is `fixed`, so no store-specific anchor is needed.
+   * The icons and the widget are mounted again too: a store may have replaced the whole `<body>`.
    */
   private refreshInjection(): void {
+    mountSvgSprite();
+    this.widget.mount();
+
     const store = DigitalStoreRegistry.detectByLocation();
 
     if (!store) {
@@ -92,6 +96,8 @@ export class App {
     }
 
     if (!this.injectButton.element.isConnected) {
+      // A copy restored from the store's page cache has no event listeners
+      document.querySelector('.discogs-submitter__inject')?.remove();
       document.body.appendChild(this.injectButton.element);
     }
 
