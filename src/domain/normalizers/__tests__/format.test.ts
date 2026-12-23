@@ -59,6 +59,12 @@ describe('extractFormatFromTitle', () => {
     expect(extractFormatFromTitle('Album Title (Compiled by)')).toContain('Compilation');
   });
 
+  it('extracts "Sampler" and "Mixtape" from title', () => {
+    expect(extractFormatFromTitle('Label Name Sampler 2024')).toEqual(['Sampler']);
+    expect(extractFormatFromTitle('Album Title (Mixtape)')).toEqual(['Mixtape']);
+    expect(extractFormatFromTitle('Album Title Mix Tape')).toEqual(['Mixtape']);
+  });
+
   it('is case-insensitive', () => {
     expect(extractFormatFromTitle('ALBUM TITLE (DELUXE)')).toContain('Deluxe Edition');
     expect(extractFormatFromTitle('album title (ep)')).toContain('EP');

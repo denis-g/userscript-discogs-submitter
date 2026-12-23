@@ -144,6 +144,10 @@ And more...
 Artist strings are automatically split into individual artists using common joiners:
 - `Artist One, Artist Two & Artist Three` → `Artist One` (join: `,`), `Artist Two` (join: `&`), `Artist Three`.
 
+### Distributors
+
+`DistroKid` and `SoundCloud Direct` are distribution services, not labels. When a store shows one as the label, the script sets `Not On Label` and drops the catalog number.
+
 ## Supported Credit Roles
 
 The userscript parses track titles and release descriptions for the following credit roles, automatically mapping them to the correct Discogs format:

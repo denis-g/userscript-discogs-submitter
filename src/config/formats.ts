@@ -47,6 +47,8 @@ export const TITLE_FORMAT: Record<string, string[]> = {
   ],
   'Mixtape': [
     'mixtape',
+    'mix tape',
+    'mix-tape',
   ],
   'Reissue': [
     'reissue',
@@ -55,6 +57,9 @@ export const TITLE_FORMAT: Record<string, string[]> = {
   'Remastered': [
     'remaster',
     'remastered',
+  ],
+  'Sampler': [
+    'sampler',
   ],
   'Unofficial Release': [
     'unofficial',

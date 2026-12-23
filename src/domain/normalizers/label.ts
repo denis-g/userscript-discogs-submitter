@@ -1,4 +1,17 @@
+import { DISTRIBUTORS } from '@/config';
 import { cleanString } from '@/utils/string';
+
+/**
+ * Checks whether the label given by the store is a distribution service, not a label.
+ *
+ * @param label - The raw label name from the store.
+ * @returns True for a known distributor (case-insensitive).
+ */
+export function isDistributor(label: string | null | undefined): boolean {
+  const name = cleanString(label)?.toLowerCase();
+
+  return DISTRIBUTORS.some(distributor => distributor.toLowerCase() === name);
+}
 
 /**
  * Normalizes the release label by applying heuristics for self-releases.

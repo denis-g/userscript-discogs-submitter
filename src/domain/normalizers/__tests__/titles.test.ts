@@ -88,6 +88,66 @@ describe('splitArtistTitle', () => {
       { name: 'Artist Three', role: 'Featuring' },
     ]);
   });
+
+  it('keeps the title when "feat" is set off from the main artist by its own hyphen', () => {
+    const extraArtists: any[] = [];
+    const result = splitArtistTitle('ARTIST ONE - Feat ARTIST TWO - Title', defaultArtists, extraArtists);
+
+    expect(result.artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    expect(result.title).toBe('Title');
+    expect(extraArtists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
+  });
+
+  it.each([
+    ['Title - feat. Artist Two', 'Title', [{ name: 'Artist Two', role: 'Featuring' }]],
+    ['Title (Artist One Remix - feat. Artist Two)', 'Title (Artist One Remix)', [{ name: 'Artist Two', role: 'Featuring' }, { name: 'Artist One', role: 'Remix' }]],
+  ])('does not take the hyphen before "feat" for the one after the artist: %s', (rawTitle, title, credits) => {
+    const extraArtists: any[] = [];
+    const result = splitArtistTitle(rawTitle, defaultArtists, extraArtists);
+
+    expect(result.artists).toEqual(defaultArtists);
+    expect(result.title).toBe(title);
+    expect(extraArtists).toEqual(credits);
+  });
+
+  it('keeps the title when "f/" is set off from the main artist by its own hyphen', () => {
+    const extraArtists: any[] = [];
+    const result = splitArtistTitle('Artist One - f/ Artist Two - Title', defaultArtists, extraArtists);
+
+    expect(result.artists).toEqual([{ name: 'Artist One', join: ',' }]);
+    expect(result.title).toBe('Title');
+    expect(extraArtists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
+  });
+
+  it('leaves the hyphen out of the name when a second "feat" follows it', () => {
+    const extraArtists: any[] = [];
+    const result = splitArtistTitle('Title feat. Artist One - Feat Artist Two', defaultArtists, extraArtists);
+
+    expect(result.title).toBe('Title');
+    expect(extraArtists).toEqual([
+      { name: 'Artist One', role: 'Featuring' },
+      { name: 'Artist Two', role: 'Featuring' },
+    ]);
+  });
+
+  it('takes a "feat" with no name after it for the title', () => {
+    const result = splitArtistTitle('Artist Name - Feat', defaultArtists, []);
+
+    expect(result.artists).toEqual([{ name: 'Artist Name', join: ',' }]);
+    expect(result.title).toBe('Feat');
+  });
+
+  it('separates the remixer from a "feat" inside the same brackets', () => {
+    const extraArtists: any[] = [];
+    const result = splitArtistTitle('2020 - V R 1 (ARTIST ONE Remix - Feat ARTIST TWO)', defaultArtists, extraArtists);
+
+    expect(result.artists).toEqual([{ name: '2020', join: ',' }]);
+    expect(result.title).toBe('V R 1 (Artist One Remix)');
+    expect(extraArtists).toEqual([
+      { name: 'Artist Two', role: 'Featuring' },
+      { name: 'Artist One', role: 'Remix' },
+    ]);
+  });
 });
 
 describe('normalizeTitle with Credits', () => {
@@ -105,6 +165,28 @@ describe('normalizeTitle with Credits', () => {
 
     expect(title).toBe('Track Title (Summer Mix)');
     expect(extra).toHaveLength(0);
+  });
+
+  it.each(['Album Title (Mix Tape Vol. 2)', 'Album Title [Mix-Tape]', 'Album Title - Mix Tape', 'Album Title (DJ Mix Tape)', 'Album Title - DJ Mix-Tape'])('does not take a mixtape for a mix by "Tape": %s', (rawTitle) => {
+    const extra: any[] = [];
+
+    normalizeTitle(rawTitle, extra);
+
+    expect(extra).toHaveLength(0);
+  });
+
+  it.each([
+    ['Track Title (Remix - Tape Artist)', 'Remix'],
+    ['Track Title (Remix Tape Artist)', 'Remix'],
+    ['Track Title (Re-Mix Tape Artist)', 'Remix'],
+    ['Track Title (Mix - Tape Artist)', 'Remix'],
+    ['Track Title (Mastered - Tape Artist)', 'Mastered By'],
+  ])('keeps the credit of a name that starts with "Tape": %s', (rawTitle, role) => {
+    const extra: any[] = [];
+
+    normalizeTitle(rawTitle, extra);
+
+    expect(extra).toEqual([{ name: 'Tape Artist', role }]);
   });
 
   it('handles multiple remixers in real-world format (Artist One & Artist Two Remix)', () => {

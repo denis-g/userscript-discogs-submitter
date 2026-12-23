@@ -68,6 +68,9 @@ export function splitArtistTitle(rawTitle: string | null | undefined, defaultArt
     cleanTitleForSplit = cleanTitleForSplit.replace(pattern, '').trim();
   });
 
+  // "Artist - Feat Artist - Title", "Title - Feat Artist": this hyphen belongs to the credit
+  cleanTitleForSplit = cleanTitleForSplit.replace(/\s+[-–—]\s*(?=(?:(?:featuring|feat|ft)\b|f\/)\.?\s*[^\s.-])/i, ' ');
+
   // Try to split by em dash, en dash, or hyphen
   const splitMatch = cleanTitleForSplit.match(/^(\S(?:.*?\S)?)\s+[-–—]\s*(\S.*)$/) || cleanTitleForSplit.match(/^(\S(?:.*?\S)?)[-–—]\s+(\S.*)$/);
 
