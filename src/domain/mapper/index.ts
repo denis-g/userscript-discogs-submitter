@@ -6,7 +6,7 @@ import type {
   ReleaseData,
 } from '@/types';
 import { groupExtraArtists } from '@/domain/normalizers/artists';
-import { extractFormatFromTitle } from '@/domain/normalizers/format';
+import { extractFormatFromTitle, resolveFormatText } from '@/domain/normalizers/format';
 
 /**
  * Transforms raw scraped store data into the strict JSON payload schema required by Discogs.
@@ -70,14 +70,6 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
   });
   // Label logic: Default to "Not On Label" if missing.
   const labelName = data.label || 'Not On Label';
-  let formatText = options?.formatText ?? '';
-
-  if (!formatText) {
-    if (format === 'MP3') {
-      formatText = '320 kbps';
-    }
-  }
-
   const releaseFormat = options?.descriptions || extractFormatFromTitle(data.title);
   const totalTracks = data.tracks?.length ? `${data.tracks.length}` : '1';
   const validBpmTracks = (data.tracks || []).filter(track => track.bpm);
@@ -108,7 +100,7 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
         format,
         ...releaseFormat,
       ],
-      text: formatText,
+      text: resolveFormatText(format, options?.formatText),
     }],
     tracks: (data.tracks || []).map((track): DiscogsTrack => ({
       pos: track.pos || '',

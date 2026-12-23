@@ -1,6 +1,7 @@
 import type { WidgetState } from '../types';
 import type { ArtistCredit } from '@/types';
 import { mapToPayload } from '@/domain/mapper';
+import { resolveFormatText } from '@/domain/normalizers/format';
 import { Select } from '@/ui/select';
 import { getRequiredElement } from '@/utils/dom';
 import { getValueByPath, setValueByPath } from '@/utils/object';
@@ -48,13 +49,7 @@ export class PreviewController {
       return;
     }
 
-    // HD Audio convenience: when MP3 is selected, default the free-text to "320 kbps"
-    if (this.state.selectedFormat === 'MP3' && !this.state.formatText) {
-      this.state.formatText = '320 kbps';
-    }
-    else if (this.state.selectedFormat !== 'MP3' && this.state.formatText === '320 kbps') {
-      this.state.formatText = '';
-    }
+    this.state.formatText = resolveFormatText(this.state.selectedFormat, this.state.formatText);
 
     this.state.currentPayload = mapToPayload(this.state.editedData, unsafeWindow.location.href, {
       format: this.state.selectedFormat || 'WAV',

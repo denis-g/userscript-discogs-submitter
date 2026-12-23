@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { groupExtraArtists, normalizeMainArtists, parseArtists } from '../artists';
+import { groupExtraArtists, normalizeArtists, normalizeMainArtists, parseArtists } from '../artists';
+
+describe('normalizeArtists', () => {
+  it('returns one blank editable artist when the store gives none', () => {
+    expect(normalizeArtists(null)).toEqual([{ name: '', join: ',' }]);
+    expect(normalizeArtists('')).toEqual([{ name: '', join: ',' }]);
+  });
+
+  it('splits every entry of a list and skips the empty ones', () => {
+    expect(normalizeArtists(['artist one & artist two', '', 'artist three'])).toEqual([
+      { name: 'Artist One', join: '&' },
+      { name: 'Artist Two', join: ',' },
+      { name: 'Artist Three', join: ',' },
+    ]);
+  });
+});
 
 describe('parseArtists', () => {
   it('treats "&"-joined names after "feat" as featured artists, not additional main artists', () => {
@@ -55,6 +70,12 @@ describe('normalizeMainArtists', () => {
     expect(normalizeMainArtists('VA')[0].name).toBe('Various');
     expect(normalizeMainArtists('Various Artists')[0].name).toBe('Various');
     expect(normalizeMainArtists('V/A')[0].name).toBe('Various');
+  });
+
+  it('recognizes the same VA name again on a repeated parse', () => {
+    const names = [1, 2, 3].map(() => normalizeMainArtists('Various Artists')[0].name);
+
+    expect(names).toEqual(['Various', 'Various', 'Various']);
   });
 
   it('elevates "Compiled By" artists to primary', () => {

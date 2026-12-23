@@ -1,4 +1,35 @@
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** Date formats of the stores, tried in this order. A pattern without a month yields the year alone. */
+const DATE_PATTERNS = [
+  // 05 Aug 2024 or Aug 2024 - Bandcamp
+  /(?:(?<day>\d{1,2})\s+)?(?<month>[a-z]{3,})\s+(?<year>\d{4})/i,
+  // 05/08/2024 - 7digital
+  /(?<day>\d{1,2})\/(?<month>\d{1,2})\/(?<year>\d{4})/,
+  // 14 April, 2011 - Juno Download
+  /(?<day>\d{1,2})\s+(?<month>[a-z]{3,}),?\s+(?<year>\d{4})/i,
+  // JUN 17 2021 or June 17, 2021 - Amazon Music
+  /(?<month>[a-z]{3,})\s+(?<day>\d{1,2}),?\s+(?<year>\d{4})/i,
+  // Released 2021-11-12 - HDtracks
+  /^(?:Released )?(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})/,
+  // 1954, 2009
+  /(?<![\d-])\b(?<year>(?:19|20)\d{2})\b(?![\d-])/,
+];
+
+/**
+ * Converts a month number or an English month name to a two-digit number.
+ *
+ * @param month - The month as captured from the date string.
+ * @returns The two-digit month, or null if the word is not a month.
+ */
+function parseMonth(month: string): string | null {
+  if (/^\d/.test(month)) {
+    return month.padStart(2, '0');
+  }
+
+  const index = MONTHS.indexOf(month.substring(0, 3).toLowerCase());
+
+  return index === -1 ? null : String(index + 1).padStart(2, '0');
+}
 
 /**
  * Normalizes various raw date strings into standard `YYYY-MM-DD` or `YYYY` formats.
@@ -20,71 +51,22 @@ export function normalizeReleaseDate(date: string | null | undefined): string | 
     return null;
   }
 
-  // 05 Aug 2024 or Aug 2024 - Bandcamp
-  const gmtMatch = date.match(/(?:(\d{1,2})\s+)?([a-z]{3,})\s+(\d{4})/i);
+  for (const pattern of DATE_PATTERNS) {
+    const groups = date.match(pattern)?.groups;
 
-  if (gmtMatch) {
-    const day = gmtMatch[1] ? String(gmtMatch[1]).padStart(2, '0') : '00';
-    const monthStr = gmtMatch[2].substring(0, 3).toLowerCase();
-    const monthIndex = MONTHS.findIndex(month => month.toLowerCase() === monthStr);
-    const year = gmtMatch[3];
-
-    if (monthIndex !== -1) {
-      return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${day}`;
+    if (!groups) {
+      continue;
     }
-  }
 
-  // 05/08/2024 - 7digital
-  const euroDateMatch = date.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-
-  if (euroDateMatch) {
-    const day = euroDateMatch[1].padStart(2, '0');
-    const month = euroDateMatch[2].padStart(2, '0');
-    const year = euroDateMatch[3];
-
-    return `${year}-${month}-${day}`;
-  }
-
-  // 14 April, 2011 - Juno Download
-  const dateMatch = date.match(/(\d{1,2})\s+([a-z]{3,}),?\s+(\d{4})/i);
-
-  if (dateMatch) {
-    const day = dateMatch[1].padStart(2, '0');
-    const monthStr = dateMatch[2].substring(0, 3).toLowerCase();
-    const monthIndex = MONTHS.findIndex(month => month.toLowerCase() === monthStr);
-    const year = dateMatch[3];
-
-    if (monthIndex !== -1) {
-      return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${day}`;
+    if (!groups.month) {
+      return groups.year;
     }
-  }
 
-  // JUN 17 2021 or June 17, 2021 - Amazon Music
-  const usDateMatch = date.match(/([a-z]{3,})\s+(\d{1,2}),?\s+(\d{4})/i);
+    const month = parseMonth(groups.month);
 
-  if (usDateMatch) {
-    const monthStr = usDateMatch[1].substring(0, 3).toLowerCase();
-    const day = usDateMatch[2].padStart(2, '0');
-    const year = usDateMatch[3];
-    const monthIndex = MONTHS.findIndex(month => month.toLowerCase() === monthStr);
-
-    if (monthIndex !== -1) {
-      return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${day}`;
+    if (month) {
+      return `${groups.year}-${month}-${(groups.day ?? '').padStart(2, '0')}`;
     }
-  }
-
-  // Released 2021-11-12 - HDtracks
-  const releasedMatch = date.match(/^(?:Released )?(\d{4}-\d{2}-\d{2})/);
-
-  if (releasedMatch) {
-    return releasedMatch[1];
-  }
-
-  // 1954, 2009
-  const yearOnlyMatch = date.match(/(?<![\d-])\b(19|20)\d{2}\b(?![\d-])/);
-
-  if (yearOnlyMatch) {
-    return yearOnlyMatch[0];
   }
 
   return date;

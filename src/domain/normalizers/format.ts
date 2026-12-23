@@ -1,6 +1,25 @@
 import { TITLE_FORMAT } from '@/config';
 import { escapeRegExp } from '@/utils/regex';
 
+/** Free-text of an MP3 release when the user has not typed another one. */
+const MP3_FORMAT_TEXT = '320 kbps';
+
+/**
+ * Applies the MP3 bitrate default to the format free-text: fills it in for MP3 and drops it
+ * for every other format. Text the user typed is kept.
+ *
+ * @param format - The selected file format.
+ * @param formatText - The current free-text.
+ * @returns The free-text to show and submit.
+ */
+export function resolveFormatText(format: string | null, formatText = ''): string {
+  if (format === 'MP3') {
+    return formatText || MP3_FORMAT_TEXT;
+  }
+
+  return formatText === MP3_FORMAT_TEXT ? '' : formatText;
+}
+
 /**
  * Extracts Discogs format descriptions from a release title based on configurable keywords.
  * Handles variations like "(EP)", "Album Name EP", or "Title (2019, EP, Remastered)".

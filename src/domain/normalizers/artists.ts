@@ -79,21 +79,12 @@ export function parseArtists(artistString: string | null | undefined, extraArtis
     const join = parts[index + 1] || null;
 
     if (rawName) {
-      const normalized = normalizeArtists(rawName, extraArtists, true);
+      const name = normalizeArtistName(rawName, extraArtists);
 
-      if (normalized.length > 0) {
-        const artist = { ...normalized[0] };
+      if (name) {
+        const originalJoin = join && ARTIST_JOINERS.find(joiner => joiner.toLowerCase() === join.trim().toLowerCase());
 
-        if (join) {
-          const originalJoin = ARTIST_JOINERS.find(joiner => joiner.toLowerCase() === join.trim().toLowerCase());
-
-          artist.join = originalJoin || join;
-        }
-        else {
-          artist.join = ',';
-        }
-
-        artists.push(artist);
+        artists.push({ name, join: originalJoin || join || ',' });
       }
     }
   }
@@ -175,11 +166,31 @@ export function extractExtraArtists(text: string, extraArtists: ArtistCredit[], 
 }
 
 /**
+ * Cleans and capitalizes a single artist name, moving any credits found in it to `extraArtists`.
+ *
+ * @param rawName - One artist name, already split from its neighbors.
+ * @param extraArtists - Mutated array for passing along side-effect credits.
+ * @returns The normalized name, or an empty string if nothing is left of it.
+ */
+function normalizeArtistName(rawName: string, extraArtists: ArtistCredit[] | null): string {
+  let name = cleanString(rawName) ?? '';
+
+  if (extraArtists) {
+    name = extractExtraArtists(name, extraArtists);
+  }
+
+  for (const pattern of REMOVE_FROM_ARTIST) {
+    name = name.replace(pattern, '').trim();
+  }
+
+  return capitalizeString(name);
+}
+
+/**
  * Cleans and standardizes artist names while extracting extra credits.
  *
  * @param artists - The raw artist string or array of strings.
  * @param extraArtists - Mutated array for passing along side-effect credits.
- * @param isSubcall - Internal flag to prevent infinite recursion during chunking.
  * @returns A normalized array of ArtistCredit objects.
  *
  * @example
@@ -187,47 +198,12 @@ export function extractExtraArtists(text: string, extraArtists: ArtistCredit[], 
  * const credits = normalizeArtists('Raw Name', []);
  * ```
  */
-export function normalizeArtists(artists: string | string[] | null | undefined, extraArtists: ArtistCredit[] | null = null, isSubcall = false): ArtistCredit[] {
+export function normalizeArtists(artists: string | string[] | null | undefined, extraArtists: ArtistCredit[] | null = null): ArtistCredit[] {
   if (!artists) {
-    return isSubcall ? [] : [{ name: '', join: ',' }];
+    return [{ name: '', join: ',' }];
   }
 
-  if (!isSubcall) {
-    const processedString = Array.isArray(artists) ? artists.filter(Boolean).join(', ') : artists;
-
-    return parseArtists(processedString, extraArtists);
-  }
-
-  const artistList = Array.isArray(artists) ? artists : [artists];
-  const normalizedNames = artistList
-    .map((rawArtist) => {
-      if (!rawArtist) {
-        return null;
-      }
-
-      let cleaned = cleanString(rawArtist);
-
-      if (!cleaned) {
-        return null;
-      }
-
-      if (extraArtists) {
-        cleaned = extractExtraArtists(cleaned, extraArtists);
-      }
-
-      REMOVE_FROM_ARTIST.forEach((pattern) => {
-        cleaned = (cleaned as string).replace(pattern, '').trim();
-      });
-
-      return capitalizeString(cleaned);
-    })
-    .filter((name): name is string => Boolean(name));
-
-  if (normalizedNames.length === 0) {
-    return isSubcall ? [] : [{ name: 'Unknown Artist', join: ',' }];
-  }
-
-  return normalizedNames.map(name => ({ name, join: ',' }));
+  return parseArtists(Array.isArray(artists) ? artists.filter(Boolean).join(', ') : artists, extraArtists);
 }
 
 /**
@@ -290,7 +266,8 @@ export function normalizeMainArtists(rawArtists: string | string[] | null | unde
   }
 
   if (VARIOUS_ARTISTS.length > 0) {
-    const isVA = normalized.some(artist => VARIOUS_ARTISTS.some(pattern => pattern.test(artist.name)));
+    // `search`, not `test`: the patterns are global, so `test` would resume from its previous match
+    const isVA = normalized.some(artist => VARIOUS_ARTISTS.some(pattern => artist.name.search(pattern) !== -1));
 
     if (isVA) {
       return [{ name: 'Various', join: ',' }];

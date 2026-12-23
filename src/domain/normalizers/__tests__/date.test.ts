@@ -21,6 +21,20 @@ describe('normalizeReleaseDate', () => {
     expect(normalizeReleaseDate('14 April 2011')).toBe('2011-04-14');
   });
 
+  it('normalizes Amazon Music date formats (Mmm DD YYYY)', () => {
+    expect(normalizeReleaseDate('JUN 17 2021')).toBe('2021-06-17');
+    expect(normalizeReleaseDate('June 7, 2021')).toBe('2021-06-07');
+  });
+
+  it('does not take an ordinary word before the year for a month', () => {
+    expect(normalizeReleaseDate('Released 2021')).toBe('2021');
+    expect(normalizeReleaseDate('Recorded 2020, released 14 April, 2021')).toBe('2021-04-14');
+  });
+
+  it('returns text without a date unchanged', () => {
+    expect(normalizeReleaseDate('Coming soon')).toBe('Coming soon');
+  });
+
   it('normalizes HDtracks date formats (Released YYYY-MM-DD)', () => {
     expect(normalizeReleaseDate('Released 2021-11-12')).toBe('2021-11-12');
   });
