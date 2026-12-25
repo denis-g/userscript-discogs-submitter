@@ -71,6 +71,27 @@ describe('7digital provider', () => {
     expect(result.released).toBe('2019-11-08');
   });
 
+  it.each([
+    ['24-bit/44.1kHz FLAC', true],
+    ['16-bit/44.1kHz FLAC', false],
+  ])('takes the bit depth from the formats of the release, not of the others: %s', async (format, expected) => {
+    document.body.innerHTML = `
+      <div class="release-info" data-releaseid="12345">
+        <label><span class="release-format-label">320kbps MP3</span></label>
+        <label><span class="release-format-label">${format}</span></label>
+      </div>
+      <ul class="coverart-package-info"><li class="is-24-bit">24-bit FLAC</li></ul>
+    `;
+
+    const release = { title: 'Album Title', artist: { name: 'Artist Name' }, label: { name: 'Label Name' }, image: 'cover.jpg' };
+
+    vi.mocked(networkRequest).mockResolvedValue({
+      tracks: [{ title: 'Track One', artist: { name: 'Artist Name' }, duration: 300, release }],
+    });
+
+    expect((await sevendigital.parse()).is24Bit).toBe(expected);
+  });
+
   it('does not repeat a version that the title already has', async () => {
     document.body.innerHTML = '<div class="release-info" data-releaseid="12345"></div>';
 

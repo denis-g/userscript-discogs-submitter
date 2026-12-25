@@ -3,9 +3,10 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
+import { is24BitText } from '@/domain/normalizers/format';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { networkRequest } from '@/libs/network';
-import { getTextFromTag } from '@/utils/dom';
+import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
 
 /** The size of the cover asked from the API, also a part of the image address it returns. */
@@ -113,6 +114,7 @@ export const sevendigital: StoreAdapter = {
       title: albumTitle,
       label: albumLabel,
       released: albumReleased,
+      is24Bit: getManyTextFromTags('.release-info .release-format-label').some(is24BitText),
       tracks: albumTracks,
     };
   },

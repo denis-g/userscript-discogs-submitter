@@ -2,6 +2,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
+import { is24BitText } from '@/domain/normalizers/format';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
@@ -16,6 +17,8 @@ export const hdtracks: StoreAdapter = {
   ),
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'ALAC', 'DSF'],
+    // DSF holds 1-bit DSD audio
+    formats24Bit: ['WAV', 'FLAC', 'AIFF', 'ALAC'],
   },
   parse: async () => {
     // The page being swiped away stays in the DOM: prefer the one that is not
@@ -56,6 +59,7 @@ export const hdtracks: StoreAdapter = {
       title: albumTitle,
       label: albumLabel,
       released: albumReleased,
+      is24Bit: is24BitText(getTextFromTag('.list-info .quality', context)),
       tracks: albumTracks,
     };
   },

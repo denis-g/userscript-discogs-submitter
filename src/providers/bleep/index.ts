@@ -2,6 +2,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
+import { is24BitText } from '@/domain/normalizers/format';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
@@ -23,6 +24,7 @@ export const bleep: StoreAdapter = {
   hasRelease: () => document.querySelector(DETAILS_SELECTOR) !== null,
   supports: {
     formats: ['WAV', 'FLAC', 'MP3'],
+    formats24Bit: ['WAV'],
   },
   parse: async () => {
     const albumMainArtistsRaw = getManyTextFromTags(`${DETAILS_SELECTOR} .main-artists a`);
@@ -94,6 +96,7 @@ export const bleep: StoreAdapter = {
       title: albumTitle,
       label: albumLabel,
       released: albumReleased,
+      is24Bit: getManyTextFromTags('.digital-description').some(is24BitText),
       number: labelNumber,
       tracks: albumTracks,
     };

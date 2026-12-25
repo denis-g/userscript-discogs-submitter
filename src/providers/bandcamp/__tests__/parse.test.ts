@@ -87,6 +87,21 @@ describe('bandcamp provider', () => {
     expect(result.tracks[1].duration).toBe('4:00');
   });
 
+  it.each([
+    ['<div class="audio-quality">Download available in 24-bit/44.1kHz.</div>', true],
+    ['<div class="audio-quality">24 bits/44.1kHz</div>', true],
+    ['<div class="audio-quality">Download available in 16-bit/44.1kHz.</div>', false],
+    ['', false],
+  ])('takes the bit depth of the download, not of the description: %s', async (quality, expected) => {
+    document.body.innerHTML = `
+      <div id="name-section"><h2 class="trackTitle">Album Title</h2></div>
+      ${quality}
+      <div class="tralbum-about">Mastered from 24-bit files</div>
+    `;
+
+    expect((await bandcamp.parse()).is24Bit).toBe(expected);
+  });
+
   it('falls back to the publisher when the label is missing', async () => {
     document.body.innerHTML = `
       <span itemprop="publisher">Publisher Name</span>

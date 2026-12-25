@@ -24,6 +24,21 @@ describe('hdtracks provider', () => {
     expect(result.extraartists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
+  it.each([
+    ['88.2kHz · 24bit', true],
+    ['44.1kHz · 16bit', false],
+  ])('takes the bit depth of the album, not of the recommended ones: %s', async (quality, expected) => {
+    document.body.innerHTML = `
+      <div class="list-page page-current">
+        <div class="list-info"><div class="list-title"><h2>Album Title</h2><p class="quality">${quality}</p></div></div>
+        <div class="tracks-table"><div class="list"><ul><li><div class="item-cell title">Track</div></li></ul></div></div>
+        <div class="quality-tag">96kHz · 24bit</div>
+      </div>
+    `;
+
+    expect((await hdtracks.parse()).is24Bit).toBe(expected);
+  });
+
   it('fails while the page has no album yet instead of giving an empty release', async () => {
     document.body.innerHTML = '<div class="list-page page-current"><div class="list-info"><div class="list-title"><h2></h2></div></div></div>';
 

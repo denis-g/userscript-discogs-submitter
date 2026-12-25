@@ -2,6 +2,7 @@ import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
 import { normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
+import { is24BitText } from '@/domain/normalizers/format';
 import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
 import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { escapeRegExp } from '@/utils/regex';
@@ -356,6 +357,7 @@ export const bandcamp: StoreAdapter = {
       label: albumLabel,
       number: labelNumber,
       released: albumReleased,
+      is24Bit: is24BitText(getTextFromTag('.audio-quality')),
       tracks: albumTracks,
     };
   },

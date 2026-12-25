@@ -3,6 +3,7 @@ import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
+import { is24BitText } from '@/domain/normalizers/format';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag, getVisibleText } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
@@ -71,6 +72,7 @@ export const boomkat: StoreAdapter = {
     const variants = Array.from(document.querySelectorAll('[data-role="product-variant"]'));
     const download = variants.find(variant => /^(?:mp3|lossless)/i.test(getTextFromTag('h4 span', variant) ?? ''));
     const variant = download ?? variants[0];
+    const lossless = variants.find(variant => /^lossless/i.test(getTextFromTag('h4 span', variant) ?? ''));
     const variantName = variant ? getTextFromTag('h4 span', variant) : null;
     const variantDetails = variant ? getTextFromTag('p', variant) : null;
     const tracklist = findTracklist(download ? 'Download' : variantName);
@@ -118,6 +120,7 @@ export const boomkat: StoreAdapter = {
       label: albumLabel,
       number: cleanString(labelNumber),
       released: normalizeReleaseDate(cleanString(releaseDate)),
+      is24Bit: is24BitText(lossless?.textContent ?? null),
       tracks: albumTracks,
     };
   },

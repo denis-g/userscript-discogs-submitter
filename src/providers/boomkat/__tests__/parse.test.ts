@@ -109,11 +109,25 @@ describe('boomkat provider', () => {
       label: 'Label Name',
       number: 'CAT001D',
       released: '2017-07-28',
+      is24Bit: false,
       tracks: [
         { pos: '1', extraartists: [], artists, title: 'Track One', duration: '4:35' },
         { pos: '2', extraartists: [], artists, title: 'Track Two', duration: '1:04:30' },
       ],
     });
+  });
+
+  it.each([
+    ['24-bit 96.0kHz FLAC / AIFF / ALAC / WAV', true],
+    ['16-bit 44.1kHz FLAC / AIFF / ALAC / WAV', false],
+  ])('takes the bit depth of the lossless download, not of another format: %s', async (quality, expected) => {
+    document.body.innerHTML = createPage(`
+      ${createVariant('LP', 'CAT001 | Release date: 27th July 2017</p><p>Cut from the 24-bit master')}
+      ${createVariant('MP3/AAC', 'CAT001D | Release date: 28th July 2017')}
+      ${createVariant('Lossless', `CAT001D | Release date: 28th July 2017</p>\n<p>${quality}`)}
+      <div class="tracklisting-container"><ul>${createTrack(1, 'Track Title')}</ul></div>`);
+
+    expect((await boomkat.parse()).is24Bit).toBe(expected);
   });
 
   it('takes the track artist shown after the title and credits the remixer', async () => {

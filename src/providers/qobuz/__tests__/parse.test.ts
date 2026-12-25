@@ -51,6 +51,24 @@ describe('qobuz provider', () => {
     expect(result.thumb).toBe('cover_600.jpg');
   });
 
+  it.each([
+    ['24-Bit/96 kHz', true],
+    ['16-Bit/44.1 kHz', false],
+  ])('takes the bit depth of the album, not of the menu of the store: %s', async (quality, expected) => {
+    document.body.innerHTML = `
+      <a>Qobuz 24-bit Hi-Res Collection</a>
+      <div class="album-meta">
+        <div class="album-quality">
+          <span class="album-quality__info">${quality}</span>
+          <span class="album-quality__info">Stereo</span>
+        </div>
+      </div>
+      <div id="playerTracks"></div>
+    `;
+
+    expect((await qobuz.parse()).is24Bit).toBe(expected);
+  });
+
   describe('an album longer than one page of tracks', () => {
     const TRACK = '<div class="player__item"><div class="track__item--name">Track</div></div>';
 

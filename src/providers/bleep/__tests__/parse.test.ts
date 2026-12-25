@@ -44,6 +44,19 @@ describe('bleep provider', () => {
     expect(result.extraartists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
+  it.each([
+    ['24-bit Lossless', true],
+    ['320 kbps, LAME-encoded', false],
+  ])('finds a 24-bit download among the formats: %s', async (description, expected) => {
+    document.body.innerHTML = `
+      <div class="product-page"><div class="product-details"></div></div>
+      <p class="digital-description">16-bit Lossless</p>
+      <p class="digital-description">${description}</p>
+    `;
+
+    expect((await bleep.parse()).is24Bit).toBe(expected);
+  });
+
   it('parses release data from the DOM', async () => {
     document.body.innerHTML = `
       <div class="product-page">

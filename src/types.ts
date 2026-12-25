@@ -1,5 +1,5 @@
 /** The side of the window the widget and its button are docked to. */
-export type DockSide = 'left' | 'right';
+export type DockSide = 'left' | 'right' | 'bottom';
 
 /**
  * Represents an individual artist credit for a track or release.
@@ -19,6 +19,8 @@ export interface ArtistCredit {
 export interface StoreFormatOptions {
   /** A list of available format names (e.g. ["MP3", "WAV", "FLAC"]). */
   formats: string[];
+  /** The formats a 24-bit release has in 24-bit; without it all but MP3. */
+  formats24Bit?: string[];
 }
 
 /**
@@ -168,6 +170,8 @@ export interface ReleaseData {
   country?: string | null;
   /** The release date. */
   released: string | null;
+  /** True when the store shows that this release is sold in 24-bit. */
+  is24Bit?: boolean;
   /** The parsed tracks. */
   tracks: TrackData[];
   /** Release notes (e.g. store URLs, context). */

@@ -3,6 +3,7 @@ import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
 import { LOG_PREFIX, VARIOUS_ARTIST_NAME } from '@/config';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeDuration } from '@/domain/normalizers/duration';
+import { is24BitText } from '@/domain/normalizers/format';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
@@ -168,6 +169,7 @@ export const qobuz: StoreAdapter = {
       title: albumTitle,
       label: albumLabel,
       released: albumReleased,
+      is24Bit: is24BitText(getTextFromTag('.album-meta .album-quality')),
       tracks: albumTracks,
     };
   },
