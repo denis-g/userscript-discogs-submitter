@@ -95,7 +95,7 @@ We follow these principles:
 
 - **BEM Methodology:** Use BEM-like naming for classes (e.g., `discogs-submitter__header__title`).
 - **Scoped Styling:** Prefix all classes with `discogs-submitter` to avoid collisions with the store's page.
-- **CSS Variables:** Use the variables in `src/assets/styles/20-variables.css` for colors, gaps, border-radius, and transitions.
+- **CSS Variables:** Use the variables in `src/assets/styles/20-variables.css` for colors, gaps, border-radius, and transitions. Take the text and background colors from the `--ds-palette-*` variables: the dark theme (the `is-dark` class on the widget) swaps them.
 - **Vite Inline Imports:** Import CSS files in TypeScript via `import css from './styles.css?inline'` or `import.meta.glob`, and add them to the page with `injectStyle(id, css)` from `@/utils/dom`.
 
 ### HTML Templates & Accessibility
@@ -121,7 +121,8 @@ The widget is built from `<div>` and `<svg>` elements, so that the CSS of the st
 - **Dialog/sidebar shell** - `role="dialog"` + `aria-modal="false"` + `aria-label`.
 - **Live status banners** - `role="status"` + `aria-live="polite"` on the container; a change of the inner text is announced.
 - **Busy/loading state** - `role="status"` + `aria-busy="true"` + `aria-label="Loading"`; CSS toggles the visibility, which also hides the element from assistive tech.
-- **Custom `<select>` (`Select`)** - the trigger uses `role="combobox"` + `aria-haspopup="listbox"` + `aria-expanded`; the list uses `role="listbox"` + `aria-multiselectable`; items use `role="option"` + `aria-selected`. Give the `<select>` an `aria-label`: it names the trigger and the list. The list works from the keyboard: the arrows move through the options, `Enter` / `Space` opens the list and chooses an option, `Escape` and `Tab` close it. `data-search="<placeholder>"` on the `<select>` adds a search field to the list (the country list has one); there `Space` types a space and only `Enter` chooses.
+- **Custom `<select>` (`Select`)** - the trigger uses `role="combobox"` + `aria-haspopup="listbox"` + `aria-expanded`; the list uses `role="listbox"` + `aria-multiselectable`; items use `role="option"` + `aria-selected`. Give the `<select>` an `aria-label`: it names the trigger and the list. The list works from the keyboard: the arrows move through the options, `Enter` / `Space` opens the list and chooses an option, `Escape` and `Tab` close it. `data-search="<placeholder>"` on the `<select>` adds a search field to the list (the country list has one); there `Space` types a space and only `Enter` chooses. `data-icon="<name>"` on every `<option>` makes it an icon menu (the theme and the dock side in the header): the options show only icons, and their text becomes the tooltip and the accessible name. A list that does not fit below opens upward when there is more room above, and is never higher than the room in its scroll area.
+- **Resize handle** - `role="separator"` + `tabindex="0"` + `aria-orientation` + `aria-valuenow` / `aria-valuemin` / `aria-valuemax` (in pixels). An arrow key moves the edge in its own direction.
 - **Editable fields** - every text field is a native `<textarea>` with `aria-label`, so long values wrap instead of overflowing. Values are bound via the `data-value` template directive, and a field grows with its content. `Enter` leaves the field; add the `is-multiline` class to a field where it has to insert a line break (release and submission notes).
 - **Preview re-render** - `PreviewController.render` updates the elements on the page in place (`src/ui/widget/preview/patch.ts`), so the focus, an open list and a pressed button survive it. When the update removes the focused control, the focus goes to the next one. Never clear the preview to render it again: a button replaced between `mousedown` and `mouseup` gets no `click`.
 - **Decorative SVG icons** (icons inside a labelled button, list markers) - `aria-hidden="true"`, so the icon is not announced separately from its parent's label.
@@ -162,6 +163,7 @@ We use **Vitest**. Every bug fix or new feature must include a test; for a bug f
   - Collection tests at the collection root: `src/domain/normalizers/__tests__/<topic>.test.ts`, `src/utils/__tests__/<topic>.test.ts`.
 - **Test Data:** Use "Artist Name", "Track Title", "Album Title", never real artists, tracks or albums.
 - **DOM Mocking:** The default Vitest environment is `node`; add `// @vitest-environment happy-dom` at the top of any test file that touches the DOM.
+- **Script Manager Storage:** `vitest.setup.ts` gives every test an empty one; a test of saved settings stubs `GM_getValue` and `GM_setValue` itself.
 - **Regex Testing:** Cover a new parsing pattern with the strings it must match and the similar ones it must not.
 
 Before submitting a pull request, make sure that all checks pass:
