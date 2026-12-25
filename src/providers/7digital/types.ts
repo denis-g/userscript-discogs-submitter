@@ -1,21 +1,21 @@
 /**
  * 7digital API artist entry.
  */
-export interface SevenDigitalArtist {
+interface SevenDigitalArtist {
   name: string;
 }
 
 /**
  * 7digital API label entry.
  */
-export interface SevenDigitalLabel {
+interface SevenDigitalLabel {
   name: string;
 }
 
 /**
  * 7digital API release metadata embedded inside each track payload.
  */
-export interface SevenDigitalRelease {
+interface SevenDigitalRelease {
   image: string;
   title: string;
   artist: SevenDigitalArtist;

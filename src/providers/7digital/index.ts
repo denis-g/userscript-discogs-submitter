@@ -8,27 +8,39 @@ import { networkRequest } from '@/libs/network';
 import { getTextFromTag } from '@/utils/dom';
 import { matchUrls } from '@/utils/url';
 
+/** The size of the cover asked from the API, also a part of the image address it returns. */
+const COVER_SIZE = 800;
+/** The size of the cover shown in the widget. */
+const THUMB_SIZE = 350;
+
 /**
- * Fetches track details array from 7digital API.
+ * Fetches the tracks of the release from the 7digital API. The API ignores `page` and `pagesize` and
+ * always returns the whole release, also one of more than 200 tracks.
  *
  * @returns Array of parsed track items.
+ * @throws {Error} When the page has no release ID.
+ * @throws {Error} When the API returns no tracks.
  */
 async function getData(): Promise<SevenDigitalTrack[]> {
   const releaseId = getTextFromTag('.release-info', null, 'data-releaseid');
 
   if (!releaseId) {
-    throw new Error(`[Discogs Submitter] Release ID not found`);
+    throw new Error('Release ID not found on the page.');
   }
 
-  const response = await networkRequest<{ tracks: SevenDigitalTrack[] }>({
-    url: `https://api.7digital.com/1.2/release/tracks?releaseid=${releaseId}&pagesize=100&imagesize=800&usageTypes=download&oauth_consumer_key=7digital.com`,
+  const { tracks } = await networkRequest<{ tracks?: SevenDigitalTrack[] }>({
+    url: `https://api.7digital.com/1.2/release/tracks?releaseid=${releaseId}&imagesize=${COVER_SIZE}&usageTypes=download&oauth_consumer_key=7digital.com`,
     headers: {
       Accept: 'application/json',
     },
     responseType: 'json',
   });
 
-  return response.tracks;
+  if (!tracks?.length) {
+    throw new Error('No tracks found for this release.');
+  }
+
+  return tracks;
 }
 
 /**
@@ -36,6 +48,7 @@ async function getData(): Promise<SevenDigitalTrack[]> {
  * version `Artist Remix`.
  *
  * @param track - The track of the API.
+ * @returns The title with the version.
  */
 function getFullTitle(track: SevenDigitalTrack): string {
   const { title, version } = track;
@@ -47,6 +60,8 @@ function getFullTitle(track: SevenDigitalTrack): string {
 /**
  * Reads the release date of the page. The store of the USA writes the month first (`11/08/2019`),
  * the one of the UK the day (`08/11/2019`).
+ *
+ * @returns The date with the day first, or null when the page has none.
  */
 function getReleaseDate(): string | null {
   const date = getTextFromTag('.release-data-label + .release-data-info');
@@ -56,7 +71,6 @@ function getReleaseDate(): string | null {
 
 /**
  * Adapter configuration for the 7digital store.
- * @type {StoreAdapter}
  */
 export const sevendigital: StoreAdapter = {
   id: '7digital',
@@ -68,7 +82,7 @@ export const sevendigital: StoreAdapter = {
   },
   parse: async () => {
     const data = await getData();
-    const smallCover = data[0].release.image?.replace('_800', '_350');
+    const smallCover = data[0].release.image?.replace(`_${COVER_SIZE}`, `_${THUMB_SIZE}`);
     const albumCover = data[0].release.image;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists([data[0].release.artist.name], albumExtraArtists);

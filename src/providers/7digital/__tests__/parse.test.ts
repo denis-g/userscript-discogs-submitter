@@ -6,7 +6,14 @@ import { sevendigital } from '..';
 vi.mock('@/libs/network');
 
 describe('7digital provider', () => {
-  it('should parse release data from API response', async () => {
+  it('fails with a clear message when the release has no tracks', async () => {
+    document.body.innerHTML = '<div class="release-info" data-releaseid="12345"></div>';
+    vi.mocked(networkRequest).mockResolvedValue({ tracks: [] });
+
+    await expect(sevendigital.parse()).rejects.toThrow('No tracks found');
+  });
+
+  it('parses release data from the API response', async () => {
     document.body.innerHTML = `
       <div class="release-info" data-releaseid="12345"></div>
       <div class="release-data-label">Release Date</div>
