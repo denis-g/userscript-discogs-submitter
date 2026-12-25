@@ -8,7 +8,7 @@ import { resolveCollectionPath, resolveEntryRemoval, resolvePath } from '../reso
  *
  * @param dataset - The dataset values to assign.
  * @param dataset.field - The `data-field` shorthand.
- * @param dataset.index - The pipe-separated `data-index` value.
+ * @param dataset.index - The `data-index` value.
  * @param dataset.subindex - The `data-subindex` value.
  * @returns A configured `HTMLElement`.
  */

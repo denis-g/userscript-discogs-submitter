@@ -4,17 +4,17 @@ import template from './template.html?raw';
 
 /**
  * Controls the full-widget overlay loader: visibility, cover thumbnail, and progress label.
- * Owns its `<style>`-less wrapper that already lives in the widget shell DOM.
+ * Renders into the loader element of the widget shell.
  */
 export class LoaderController {
   private readonly element: HTMLElement;
-  private readonly getThumb: () => string | null | undefined;
+  private readonly getThumb: () => string | null;
 
   /**
    * @param element - The `.discogs-submitter__loader` element from the rendered widget shell.
    * @param getThumb - Lazy getter for the active release thumbnail; called when the loader is shown.
    */
-  constructor(element: HTMLElement, getThumb: () => string | null | undefined) {
+  constructor(element: HTMLElement, getThumb: () => string | null) {
     this.element = element;
     this.getThumb = getThumb;
   }

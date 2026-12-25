@@ -107,8 +107,7 @@ describe('preview editing', () => {
 
     const widget = new Widget();
 
-    await widget.init();
-
+    widget.init();
     widget.open(store);
 
     await settle();
@@ -135,6 +134,22 @@ describe('preview editing', () => {
     await click('Remove artist', 1);
     expect(getValues('artists.name')).toEqual(['Artist One']);
     expect(document.querySelector('[aria-label="Remove artist"]')).toBeNull();
+  });
+
+  it('runs a button once while its key is held', () => {
+    const button = document.querySelector('[aria-label="Add artist"]')!;
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }));
+
+    expect(getValues('artists.name')).toEqual(['Artist One', '']);
+  });
+
+  it('names every custom select for screen readers', () => {
+    const elements = Array.from(document.querySelectorAll('[role="combobox"], [role="listbox"]'));
+
+    expect(elements).toHaveLength(6);
+    expect(elements.filter(element => !element.getAttribute('aria-label'))).toEqual([]);
   });
 
   it('adds a credit to the chosen track only', async () => {

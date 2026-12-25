@@ -1,3 +1,4 @@
+import type { DockSide } from '@/types';
 import { USERSCRIPT } from '@/config';
 import { renderTemplate } from '@/libs/template';
 import { bindActivation, getRequiredElement } from '@/utils/dom';
@@ -11,12 +12,12 @@ export interface HeaderHooks {
   /** Fired when the close button is activated (mouse or keyboard). */
   onClose?: () => void;
   /** Fired when the user docks the widget to a different side. */
-  onPositionChange?: (_side: 'left' | 'right') => void;
+  onPositionChange?: (_side: DockSide) => void;
 }
 
 /**
  * Owns the widget header subtree: title, dock-left/right buttons, close button,
- * and the cover (release thumbnail when available, logo fallback otherwise — both
+ * and the cover (release thumbnail when available, logo fallback otherwise, both
  * declared inline in `template.html` via `data-if`). The header has no static
  * regions to preserve, so a new thumbnail re-renders the whole template and re-binds
  * activation handlers on the new buttons.
@@ -24,7 +25,7 @@ export interface HeaderHooks {
 export class HeaderController {
   private readonly slot: HTMLElement;
   private readonly hooks: HeaderHooks;
-  private readonly getThumb: () => string | null | undefined;
+  private readonly getThumb: () => string | null;
   /** The thumbnail of the last render; `undefined` before the first one. */
   private shownThumb: string | null | undefined;
 
@@ -33,7 +34,7 @@ export class HeaderController {
    * @param hooks - Callbacks invoked when header buttons are activated.
    * @param getThumb - Lazy getter for the active release thumbnail; read on every refresh.
    */
-  constructor(slot: HTMLElement, hooks: HeaderHooks, getThumb: () => string | null | undefined) {
+  constructor(slot: HTMLElement, hooks: HeaderHooks, getThumb: () => string | null) {
     this.slot = slot;
     this.hooks = hooks;
     this.getThumb = getThumb;
@@ -47,7 +48,7 @@ export class HeaderController {
    * release of a header button, and a replaced button would lose the click.
    */
   public updateCover(): void {
-    const thumb = this.getThumb() ?? null;
+    const thumb = this.getThumb();
 
     if (thumb === this.shownThumb) {
       return;

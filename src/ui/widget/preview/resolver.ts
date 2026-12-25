@@ -1,38 +1,18 @@
 /**
- * Reads the `data-index` (pipe-separated) and `data-subindex` attributes from a preview element.
- *
- * @param element - The preview element carrying index metadata.
- * @returns The parsed primary indices and the optional subindex.
- */
-function readIndices(element: HTMLElement): { indices: number[]; subindex: number | null } {
-  const indexStr = element.dataset.index;
-  const indices = indexStr
-    ? indexStr.split('|').map(segment => Number.parseInt(segment, 10))
-    : [];
-  const subindex = element.dataset.subindex
-    ? Number.parseInt(element.dataset.subindex, 10)
-    : null;
-
-  return { indices, subindex };
-}
-
-/**
  * Resolves the full dot-notation data path from an element's `data-field`, `data-index`,
  * and `data-subindex` attributes. Maps the template-level field shorthand to the actual
- * path in `editedData` (e.g. `tracks.artists.name` + indices → `tracks.<i>.artists.<j>.name`).
+ * path in `editedData` (e.g. `tracks.artists.name` becomes `tracks.<index>.artists.<subindex>.name`).
  * Both the `name` and `role` leaves are supported for credit entries.
  *
  * @param element - The preview element carrying path metadata.
  * @returns The dot-notation path, or an empty string when the element has no `data-field`.
  */
 export function resolvePath(element: HTMLElement): string {
-  const field = element.dataset.field;
+  const { field, index, subindex } = element.dataset;
 
   if (!field) {
     return '';
   }
-
-  const { indices, subindex } = readIndices(element);
 
   // Special case: formatText lives in widget state, not in editedData
   if (field === 'formatText') {
@@ -43,17 +23,17 @@ export function resolvePath(element: HTMLElement): string {
   if (field === 'artists.name' || field === 'artists.join' || field === 'extraartists.name' || field === 'extraartists.role') {
     const [collection, leaf] = field.split('.');
 
-    return `${collection}.${indices[0]}.${leaf}`;
+    return `${collection}.${index}.${leaf}`;
   }
 
   if (field.startsWith('tracks.')) {
     const [, collection, leaf] = field.split('.');
 
     if (collection === 'artists' || collection === 'extraartists') {
-      return `tracks.${indices[0]}.${collection}.${subindex}.${leaf || 'name'}`;
+      return `tracks.${index}.${collection}.${subindex}.${leaf}`;
     }
 
-    return `tracks.${indices[0]}.${collection}`;
+    return `tracks.${index}.${collection}`;
   }
 
   return field;
@@ -68,17 +48,16 @@ export function resolvePath(element: HTMLElement): string {
  * @returns The dot-notation array path, or an empty string when the field is not a known collection.
  */
 export function resolveCollectionPath(element: HTMLElement): string {
-  const field = element.dataset.field;
+  const { field, index } = element.dataset;
 
   if (field === 'artists' || field === 'extraartists') {
     return field;
   }
 
   if (field === 'tracks.artists' || field === 'tracks.extraartists') {
-    const { indices } = readIndices(element);
     const collection = field.split('.')[1];
 
-    return `tracks.${indices[0]}.${collection}`;
+    return `tracks.${index}.${collection}`;
   }
 
   return '';
@@ -101,7 +80,7 @@ export function resolveEntryRemoval(element: HTMLElement): { arrayPath: string; 
 
   const parts = path.split('.');
 
-  // Drop the leaf (name/role); the next-to-last segment is the entry index.
+  // Drop the leaf (name/role); the next-to-last segment is the entry index
   parts.pop();
 
   const index = Number.parseInt(parts.pop() ?? '', 10);

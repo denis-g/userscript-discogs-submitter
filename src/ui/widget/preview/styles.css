@@ -114,8 +114,6 @@
 
   .discogs-submitter__textarea {
     overflow: hidden;
-    /* Single-line-with-wrap: JS/field-sizing grows height to fit, so no manual resize or scrollbar. */
-    resize: none;
 
     /* Notes fields stay full-width, multi-line, and user-resizable. */
     &.is-multiline {

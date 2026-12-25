@@ -72,12 +72,12 @@ function submitAndHold(): () => Promise<void> {
 describe('widget parsing', () => {
   let widget: Widget;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     (globalThis as any).unsafeWindow = window;
     document.body.innerHTML = '';
     widget = new Widget();
 
-    await widget.init();
+    widget.init();
   });
 
   afterEach(() => {
@@ -109,6 +109,23 @@ describe('widget parsing', () => {
 
     expect(document.querySelector('.discogs-submitter__loader__cover')).toBeNull();
     expect(document.querySelector('.discogs-submitter__loader__icon')).not.toBeNull();
+  });
+
+  it.each([
+    ['a release without a cover', async () => createRelease('Album Title')],
+    ['a page that cannot be parsed', async () => Promise.reject(new Error('Request timed out'))],
+  ])('does not leave the previous cover behind %s', async (_case, parse) => {
+    const store: StoreAdapter = { id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse };
+    const getBackground = () => document.documentElement.style.getPropertyValue('--ds-thumb-url');
+
+    widget.open({ ...store, parse: async () => ({ ...createRelease('Album Title'), thumb: 'https://example.com/cover.jpg' }) });
+    await settle();
+    expect(getBackground()).toContain('https://example.com/cover.jpg');
+
+    // No reset(): it clears the cover itself
+    widget.open(store);
+    await settle();
+    expect(getBackground()).toBe('');
   });
 
   it('refuses a page without tracks instead of showing an empty release', async () => {

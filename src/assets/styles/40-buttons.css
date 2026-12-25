@@ -3,7 +3,7 @@
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   cursor: pointer;
   border-radius: calc(var(--ds-radius) / 4);
   background: rgba(var(--ds-palette-secondary-color), 0.1);
@@ -14,10 +14,6 @@
   font-size: 8px;
   user-select: none;
   text-align: center;
-
-  &.is-large {
-    --size: 32px;
-  }
 
   &.is-icon {
     fill: currentColor;
@@ -37,6 +33,7 @@
   }
 
   &.is-large {
+    --size: 32px;
     font-size: 16px;
 
     &:not(.is-icon) {

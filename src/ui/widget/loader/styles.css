@@ -31,7 +31,9 @@
 
 .discogs-submitter__loader__cover {
   animation: ds-pulse 2s ease-in-out infinite;
-  outline: 2 solid rgba(var(--ds-palette-secondary-color), 1);
+  /* The pulse makes the cover larger, and its outline must not reach the label. */
+  margin-bottom: var(--ds-gap);
+  outline: 2px solid rgba(var(--ds-palette-secondary-color), 1);
   outline-offset: 2px;
   border: 2px solid rgba(var(--ds-palette-primary-color), 1);
   border-radius: var(--ds-radius);

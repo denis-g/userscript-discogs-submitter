@@ -5,10 +5,10 @@ import { bindActivation, getRequiredElement } from '@/utils/dom';
 import template from './template.html?raw';
 
 /**
- * Controls the widget status banner: message text, semantic colour class,
- * and the visibility of the "copy debug" button (shown only on terminal states).
+ * Controls the widget status banner: message text, semantic color class,
+ * and the visibility of the "copy debug" button (shown only on success and error).
  * Also exposes helpers to build the standard "ready to submit" message and to
- * store the raw JSON payload on the status element for later debug copy.
+ * store the debug payload on the status element for a later copy.
  *
  * Owns its own DOM: renders `status/template.html` into the slot passed in, then
  * caches references to the inner text + debug button elements.
@@ -45,30 +45,24 @@ export class StatusController {
    * Sets the visible status banner and toggles the debug button.
    *
    * The message is rendered as HTML so callers can include trusted static markup
-   * (`<br />`, `<strong>`, store warnings). Any untrusted interpolation — notably
-   * error text that may embed scraped page values — MUST be run through `escapeHtml`
-   * by the caller before being passed here.
+   * (`<br />`, `<strong>`, store warnings). The caller MUST run any untrusted text through
+   * `escapeHtml` first, above all error text that may embed scraped page values.
    *
    * @param message - The (trusted) HTML to render inside the status text container.
    * @param kind - Semantic kind that drives styling and debug button visibility.
    */
-  public set(message: string, kind: StatusKind = 'info'): void {
+  public set(message: string, kind: StatusKind): void {
     this.textElement.innerHTML = message;
 
     this.statusElement.classList.remove('is-error', 'is-success', 'is-info', 'is-warning');
     this.statusElement.classList.add(`is-${kind}`);
 
-    if (kind === 'error' || kind === 'success') {
-      this.debugButton.removeAttribute('hidden');
-    }
-    else {
-      this.debugButton.setAttribute('hidden', 'true');
-    }
+    this.debugButton.toggleAttribute('hidden', kind !== 'error' && kind !== 'success');
   }
 
   /**
    * Restores the post-parse "ready to submit" status after a submission completes.
-   * No-op when no parse has been performed yet (e.g., widget was reset).
+   * No-op when no parse has been performed yet (e.g. widget was reset).
    */
   public restoreReady(): void {
     if (!this.hasParsedData()) {
@@ -79,41 +73,28 @@ export class StatusController {
   }
 
   /**
-   * Builds the "ready to submit" HTML message, appending any store-specific warning.
+   * Builds the "ready to submit" HTML message with the warning for the current store.
    *
    * @returns The HTML message ready to pass to `set`.
    */
   public getReadyMessage(): string {
-    const warning = this.getStoreWarning();
-
-    return warning
-      ? `Parsed successfully! Ready to submit.<br />${warning}`
-      : 'Parsed successfully! Ready to submit.';
+    return `Parsed successfully! Ready to submit.<br />${this.getStoreWarning()}`;
   }
 
   /**
-   * Stores the raw JSON preview on the status element so the debug button can copy it later.
+   * Stores the text on the status element so the debug button can copy it later.
    *
-   * @param json - The full preview payload serialized as a string.
+   * @param text - The preview payload as JSON or an error trace.
    */
-  public setRawJson(json: string): void {
-    this.statusElement.dataset.rawJson = json;
-  }
-
-  /**
-   * Stores the error trace on the status element for the debug button to copy.
-   *
-   * @param trace - The full error trace block (multiline string).
-   */
-  public setRawError(trace: string): void {
-    this.statusElement.dataset.rawJson = trace;
+  public setDebugPayload(text: string): void {
+    this.statusElement.dataset.debugPayload = text;
   }
 
   /**
    * Clears any stored debug payload from the status element.
    */
-  public clearRawJson(): void {
-    delete this.statusElement.dataset.rawJson;
+  public clearDebugPayload(): void {
+    delete this.statusElement.dataset.debugPayload;
   }
 
   /**
@@ -121,8 +102,8 @@ export class StatusController {
    *
    * @returns The raw JSON or error trace string, or null when nothing is stored.
    */
-  public getRawJson(): string | null {
-    return this.statusElement.dataset.rawJson ?? null;
+  public getDebugPayload(): string | null {
+    return this.statusElement.dataset.debugPayload ?? null;
   }
 
   /**
@@ -139,13 +120,18 @@ export class StatusController {
   /**
    * Wires the debug button to the given handler with click + keyboard activation.
    *
-   * @param handler - Activation callback (typically copies the raw JSON to the clipboard).
+   * @param handler - Activation callback (typically copies the debug payload to the clipboard).
    */
   public bindDebugCopy(handler: () => void): void {
     bindActivation(this.debugButton, handler);
   }
 
-  private getStoreWarning(): string | null {
+  /**
+   * Picks what the user must check by hand in a release of the current store.
+   *
+   * @returns The warning as HTML.
+   */
+  private getStoreWarning(): string {
     const storeId = this.getStore()?.id;
 
     if (storeId === 'bandcamp') {

@@ -1,3 +1,4 @@
+import { USERSCRIPT } from '@/config';
 import { renderTemplate } from '@/libs/template';
 import { getRequiredElement } from '@/utils/dom';
 import templateItem from './template-item.html?raw';
@@ -7,6 +8,7 @@ import template from './template.html?raw';
  * Prepares a text for the search: no case, no accents, every word after a single space.
  *
  * @param text - The label of an option or the query.
+ * @returns The words of the text, each with a space in front.
  */
 function toSearchable(text: string): string {
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -18,6 +20,7 @@ function toSearchable(text: string): string {
  * Enhances a standard HTMLSelectElement (single or multiple) with a custom, interactive UI
  * inspired by modern design patterns (tags for multiple, clean dropdown for single).
  * A `data-search` attribute adds a search field to the list; its value is the placeholder.
+ * The `aria-label` of the select names the custom UI.
  *
  * @example
  * ```typescript
@@ -28,9 +31,12 @@ function toSearchable(text: string): string {
 export class Select {
   /** The custom UI by its container. */
   private static readonly instances = new WeakMap<Node, Select>();
+  /** Number of the selects created so far; keeps the element IDs unique on the page. */
+  private static createdCount = 0;
 
   private readonly isMultiple: boolean;
   private readonly placeholderText: string;
+  private readonly listId: string;
 
   private readonly container: HTMLElement;
   private readonly label: HTMLElement;
@@ -43,14 +49,22 @@ export class Select {
 
   private isOpen = false;
 
+  /**
+   * Builds the custom UI around the select. Use `Select.init`, which skips an enhanced one.
+   *
+   * @param select - The native select element to enhance.
+   */
   constructor(private readonly select: HTMLSelectElement) {
     this.isMultiple = select.multiple;
     this.placeholderText = select.dataset.placeholder || (this.isMultiple ? 'Select options...' : 'Select an option...');
+    this.listId = `${USERSCRIPT.ID}-select-${++Select.createdCount}`;
 
     const wrapper = document.createElement('div');
 
     renderTemplate(template, {
-      containerClass: this.isMultiple ? 'is-multiple' : 'is-single',
+      containerClass: this.isMultiple ? 'is-multiple' : '',
+      label: select.getAttribute('aria-label'),
+      listId: this.listId,
       placeholder: this.placeholderText,
       count: '',
       isMultiple: this.isMultiple,
@@ -75,12 +89,22 @@ export class Select {
     Select.instances.set(this.container, this);
   }
 
+  /**
+   * Renders the list item of every option.
+   *
+   * @returns The items in the order of the options.
+   */
   private renderItems(): HTMLElement[] {
     const options = getRequiredElement(this.container, '.discogs-submitter__select__options');
 
-    for (const option of this.select.options) {
-      renderTemplate(templateItem, { value: option.value, text: option.text, isMultiple: this.isMultiple }, options);
-    }
+    Array.from(this.select.options).forEach((option, index) => {
+      renderTemplate(templateItem, {
+        id: `${this.listId}-option-${index}`,
+        value: option.value,
+        text: option.text,
+        isMultiple: this.isMultiple,
+      }, options);
+    });
 
     return Array.from(options.querySelectorAll<HTMLElement>('.discogs-submitter__select__list__item'));
   }
@@ -109,16 +133,53 @@ export class Select {
       const isMatch = toSearchable(this.select.options[index].text).includes(query);
 
       item.hidden = !isMatch;
-      item.classList.remove('is-active');
 
       return isMatch;
     });
 
-    if (query.trim()) {
-      matches[0]?.classList.add('is-active');
+    this.setActive(query.trim() ? matches[0] : undefined);
+  }
+
+  /**
+   * Marks the option the keyboard chooses and announces it to screen readers.
+   *
+   * @param activeItem - The item of the option; none removes the mark.
+   */
+  private setActive(activeItem?: HTMLElement): void {
+    const focusTarget = this.search ?? this.label;
+
+    this.items.forEach(item => item.classList.toggle('is-active', item === activeItem));
+
+    if (activeItem) {
+      focusTarget.setAttribute('aria-activedescendant', activeItem.id);
+      activeItem.scrollIntoView({ block: 'nearest' });
+    }
+    else {
+      focusTarget.removeAttribute('aria-activedescendant');
     }
   }
 
+  /**
+   * Moves the mark to the next or the previous shown option. Without a mark it starts at the
+   * selected option, else at the first one.
+   *
+   * @param step - The direction: 1 is down, -1 is up.
+   */
+  private moveActive(step: 1 | -1): void {
+    const shownItems = this.items.filter(item => !item.hidden);
+    const activeIndex = shownItems.findIndex(item => item.classList.contains('is-active'));
+    const nextItem = activeIndex === -1
+      ? shownItems.find(item => item.classList.contains('is-selected')) ?? shownItems[0]
+      : shownItems[activeIndex + step];
+
+    if (nextItem) {
+      this.setActive(nextItem);
+    }
+  }
+
+  /**
+   * Shows the first selected option, or the placeholder, and the number of the further ones.
+   */
   private updateLabel(): void {
     const selectedOptions = Array.from(this.select.options).filter(option => option.selected);
 
@@ -130,6 +191,9 @@ export class Select {
     }
   }
 
+  /**
+   * Wires the mouse and the keyboard to the trigger, the options and the search field.
+   */
   private bindEvents(): void {
     this.items.forEach((item, index) => item.addEventListener('click', () => this.selectOption(index)));
 
@@ -142,45 +206,83 @@ export class Select {
       }
     });
 
-    // Keyboard activation on the combobox trigger (Enter/Space) — pairs with click for parity
     this.label.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        this.toggleDropdown();
+
+        if (!event.repeat && !this.chooseActive()) {
+          this.toggleDropdown();
+        }
       }
-      else if (event.key === 'Escape' && this.isOpen) {
-        event.preventDefault();
-        this.closeDropdown();
+      else {
+        this.handleListKeydown(event);
       }
     });
 
     this.search?.addEventListener('input', () => this.filter());
-    this.search?.addEventListener('keydown', event => this.handleSearchKeydown(event));
+    this.search?.addEventListener('keydown', (event) => {
+      // Keeps the shortcuts of the store page from firing while the user types
+      event.stopPropagation();
+
+      if (event.key === 'Enter') {
+        event.preventDefault();
+
+        if (!event.repeat) {
+          this.chooseActive();
+        }
+      }
+      else {
+        this.handleListKeydown(event);
+      }
+    });
     this.search?.addEventListener('keyup', event => event.stopPropagation());
   }
 
-  private handleSearchKeydown(event: KeyboardEvent): void {
-    // Keeps the shortcuts of the store page from firing while the user types
-    event.stopPropagation();
-
-    if (event.key === 'Enter') {
+  /**
+   * Handles the keys that work the same on the trigger and in the search field: the arrows,
+   * Escape and Tab.
+   *
+   * @param event - The keyboard event.
+   */
+  private handleListKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
 
-      const index = this.items.findIndex(item => item.classList.contains('is-active'));
-
-      if (index !== -1) {
-        this.selectOption(index);
+      if (!this.isOpen) {
+        this.openDropdown();
       }
+
+      this.moveActive(event.key === 'ArrowDown' ? 1 : -1);
     }
-    else if (event.key === 'Escape') {
+    else if (event.key === 'Escape' && this.isOpen) {
       event.preventDefault();
       this.closeDropdown();
     }
-    else if (event.key === 'Tab') {
+    else if (event.key === 'Tab' && this.isOpen) {
       this.closeDropdown();
     }
   }
 
+  /**
+   * Chooses the marked option.
+   *
+   * @returns False when no option is marked.
+   */
+  private chooseActive(): boolean {
+    const index = this.items.findIndex(item => item.classList.contains('is-active'));
+
+    if (index === -1) {
+      return false;
+    }
+
+    this.selectOption(index);
+
+    return true;
+  }
+
+  /**
+   * Opens the closed list and closes the open one.
+   */
   private toggleDropdown(): void {
     if (this.isOpen) {
       this.closeDropdown();
@@ -190,6 +292,9 @@ export class Select {
     }
   }
 
+  /**
+   * Opens the list and puts the cursor into its search field, if it has one.
+   */
   private openDropdown(): void {
     this.isOpen = true;
 
@@ -207,11 +312,16 @@ export class Select {
   /**
    * Keeps the focus out of the closed list: it stays visible until its transition ends, and Tab would
    * stop in it.
+   *
+   * @param isInert - Whether the list ignores the focus.
    */
   private setListInert(isInert: boolean): void {
     getRequiredElement(this.container, '.discogs-submitter__select__list').toggleAttribute('inert', isInert);
   }
 
+  /**
+   * Closes the list and forgets the query and the marked option.
+   */
   private closeDropdown(): void {
     this.isOpen = false;
 
@@ -222,8 +332,9 @@ export class Select {
       }
 
       this.search.value = '';
-      this.filter();
     }
+
+    this.filter();
 
     this.container.classList.remove('is-open');
     this.setListInert(true);
@@ -232,12 +343,18 @@ export class Select {
     document.removeEventListener('click', this.handleOutsideClick);
   }
 
+  /** Closes the open list on a click anywhere else on the page. */
   private readonly handleOutsideClick = (event: MouseEvent): void => {
     if (!this.container.contains(event.target as Node)) {
       this.closeDropdown();
     }
   };
 
+  /**
+   * Selects an option, or toggles it in a multiple select, and reports the change.
+   *
+   * @param index - The index of the option.
+   */
   private selectOption(index: number): void {
     const option = this.select.options[index];
 
@@ -260,7 +377,7 @@ export class Select {
   }
 
   /**
-   * Helper to initialize the component on a select element. An already enhanced one is skipped.
+   * Initializes the component on a select element. An already enhanced one is skipped.
    *
    * @param select - The native select element to enhance.
    */
@@ -274,6 +391,7 @@ export class Select {
    * Tells whether a node is the container of the custom UI.
    *
    * @param node - Any node.
+   * @returns True for the container of an enhanced select.
    */
   public static isEnhanced(node: Node): boolean {
     return Select.instances.has(node);

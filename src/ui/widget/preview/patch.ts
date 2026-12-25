@@ -22,6 +22,7 @@ function getKey(element: Element): string {
  *
  * @param current - A node on the page.
  * @param next - The freshly rendered node.
+ * @returns True when both stand for the same part of the preview.
  */
 function isSame(current: Node, next: Node): boolean {
   if (next instanceof HTMLSelectElement) {

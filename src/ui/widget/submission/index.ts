@@ -2,6 +2,7 @@ import type { LoaderController } from '../loader';
 import type { StatusController } from '../status';
 import type { WidgetState } from '../types';
 import type { ReleaseData } from '@/types';
+import { LOG_PREFIX } from '@/config';
 import { networkRequest } from '@/libs/network';
 import { renderTemplate } from '@/libs/template';
 import { bindActivation, getRequiredElement } from '@/utils/dom';
@@ -9,6 +10,11 @@ import { escapeHtml } from '@/utils/string';
 import { isHttpUrl } from '@/utils/url';
 import template from './template.html?raw';
 
+/** The site that takes the draft and its cover. */
+const DISCOGS_URL = 'https://www.discogs.com';
+/** The loader label while the draft is being created. */
+const SENDING_LABEL = 'Sending to Discogs...';
+/** The shortest time a step stays in the loader, so its label can be read. */
 const MIN_STEP_DURATION_MS = 5000;
 /** Discogs may have processed a POST whose response got lost, so a retry could create a duplicate. */
 const DISCOGS_POST_RETRIES = 0;
@@ -60,8 +66,7 @@ export class SubmissionController {
 
   /**
    * Wires click + keyboard activation on the submit and restore-all buttons.
-   * Must be called exactly once at widget mount; not safe to call repeatedly
-   * (it adds listeners unconditionally with no deduplication).
+   * Must be called exactly once, from `Widget.init`: a second call would add the listeners again.
    */
   public bindEvents(): void {
     bindActivation(this.submitButton, () => void this.submit());
@@ -76,21 +81,15 @@ export class SubmissionController {
    */
   public setHidden(hidden: boolean): void {
     for (const button of [this.submitButton, this.restoreAllButton]) {
-      if (hidden) {
-        button.setAttribute('hidden', 'true');
-      }
-      else {
-        button.removeAttribute('hidden');
-      }
+      button.toggleAttribute('hidden', hidden);
     }
   }
 
   /**
-   * Runs the full submission flow: create draft → optional cover upload → open Discogs editor tab.
+   * Runs the full submission flow: creates the draft, uploads the cover if there is one, opens the
+   * draft in the Discogs editor.
    * Surfaces all outcomes via `status`/`loader`. Only one submission runs at a time. If the user moves
    * on to another release meanwhile, the loader is left to that release and failures name their own.
-   *
-   * @returns A promise that resolves when the submission flow (success, warning, or error) concludes.
    */
   public async submit(): Promise<void> {
     if (!this.state.currentPayload) {
@@ -107,9 +106,9 @@ export class SubmissionController {
 
     this.isSubmitting = true;
     this.submittedRelease = this.state.originalData;
-    this.loader.setActive(true, 'Sending to Discogs...');
+    this.loader.setActive(true, SENDING_LABEL);
 
-    // Read before the first request: the state may already hold another release when it completes.
+    // Read before the first request: the state may already hold another release when it completes
     const coverUrl = this.state.editedData?.cover;
     const title = this.state.editedData?.title;
     const getReleaseLabel = () => this.isSubmittedReleaseShown() && this.isStatusVisible() ? '' : ` for "${escapeHtml(title)}"`;
@@ -122,13 +121,13 @@ export class SubmissionController {
       formData.append('full_data', this.state.currentPayload.full_data);
       formData.append('sub_notes', this.state.currentPayload.sub_notes);
 
-      const jsonData = await this.runStep('Sending to Discogs...', () =>
+      const jsonData = await this.runStep(SENDING_LABEL, () =>
         networkRequest<{ id: number }>({
           method: 'POST',
-          url: 'https://www.discogs.com/submission/release/create',
+          url: `${DISCOGS_URL}/submission/release/create`,
           data: formData,
           responseType: 'json',
-          // The Discogs login session is unpartitioned; a store partition hides it and causes a 404.
+          // The Discogs login session is unpartitioned; a store partition hides it and causes a 404
           cookiePartition: undefined,
         }, DISCOGS_POST_RETRIES, DISCOGS_POST_TIMEOUT_MS));
 
@@ -140,8 +139,8 @@ export class SubmissionController {
 
       if (coverUrl && !isHttpUrl(coverUrl)) {
         // Refuse to fetch a non-http(s) cover (e.g. `file:`/`data:` smuggled by a hostile page);
-        // flag it so the user is told to add the cover manually.
-        console.warn('[Discogs Submitter] Skipping cover upload: unsupported URL scheme:', coverUrl);
+        // flag it so the user is told to add the cover manually
+        console.warn(`${LOG_PREFIX} Skipping cover upload: unsupported URL scheme:`, coverUrl);
 
         coverUploadFailed = true;
       }
@@ -160,20 +159,20 @@ export class SubmissionController {
 
             await networkRequest({
               method: 'POST',
-              url: `https://www.discogs.com/release/${releaseId}/images/upload`,
+              url: `${DISCOGS_URL}/release/${releaseId}/images/upload`,
               data: imageFormData,
               cookiePartition: undefined,
             }, DISCOGS_POST_RETRIES, DISCOGS_POST_TIMEOUT_MS);
           });
         }
         catch (imageError) {
-          console.error('[Discogs Submitter] Cover upload failed:', imageError);
+          console.error(`${LOG_PREFIX} Cover upload failed:`, imageError);
 
           coverUploadFailed = true;
         }
       }
 
-      GM_openInTab(`https://www.discogs.com/release/edit/${releaseId}`, true);
+      GM_openInTab(`${DISCOGS_URL}/release/edit/${releaseId}`, true);
 
       if (coverUploadFailed) {
         this.reportFailure(
@@ -193,7 +192,7 @@ export class SubmissionController {
       }
       else if (!/HTTP Error: 4\d\d/.test(errorMessage)) {
         // Only a 4xx says that Discogs rejected the draft; after a timeout, a 5xx or an unreadable
-        // response it may exist.
+        // response it may exist
         errorMessage += '. The draft may still have been created: check your drafts on Discogs before submitting again.';
       }
 

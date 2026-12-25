@@ -3,6 +3,7 @@
   --ds-font-monospace: 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
   --ds-gap: 20px;
   --ds-radius: 12px;
+  --ds-transition: all 0.3s ease;
 
   --ds-color-primary: 20, 138, 102;
   --ds-color-success: 40, 167, 69;

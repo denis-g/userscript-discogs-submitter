@@ -58,7 +58,8 @@
   }
 
   &.is-webarchive {
-    top: var(--wm-toolbar-height);
+    /* Set by the toolbar of the Web Archive, which may be closed or missing. */
+    top: var(--wm-toolbar-height, 0);
   }
 }
 
@@ -90,7 +91,6 @@
 
 .discogs-submitter__copyright__link {
   color: currentColor;
-  text-decoration: none;
 
   &:hover {
     text-decoration: underline;

@@ -1,5 +1,5 @@
 <div class="discogs-submitter__select" data-attr="class:containerClass">
-  <div class="discogs-submitter__select__label" role="combobox" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+  <div class="discogs-submitter__select__label" role="combobox" tabindex="0" aria-haspopup="listbox" aria-expanded="false" data-attr="aria-label:label|aria-controls:listId">
     <div class="discogs-submitter__select__placeholder"><var>placeholder</var></div>
     <var data-if="isMultiple">
       <div class="discogs-submitter__select__count"><var>count</var></div>
@@ -10,8 +10,8 @@
 
   <div class="discogs-submitter__select__list" inert>
     <var data-if="search">
-      <input class="discogs-submitter__select__search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-attr="placeholder:search|aria-label:search">
+      <input class="discogs-submitter__select__search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-attr="placeholder:search|aria-label:search|aria-controls:listId">
     </var>
-    <div class="discogs-submitter__select__options" role="listbox" data-attr="aria-multiselectable:isMultiple"></div>
+    <div class="discogs-submitter__select__options" role="listbox" data-attr="id:listId|aria-label:label|aria-multiselectable:isMultiple"></div>
   </div>
 </div>

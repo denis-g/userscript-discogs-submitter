@@ -1,11 +1,12 @@
 import type { WidgetState } from './types';
-import type { StoreAdapter } from '@/types';
-import { USERSCRIPT } from '@/config';
+import type { DockSide, StoreAdapter } from '@/types';
+import { DEFAULT_COUNTRY, DEFAULT_FILE_FORMAT, USERSCRIPT, VARIOUS_ARTIST_NAME } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
 import { extractFormatFromTitle } from '@/domain/normalizers/format';
 import { isDistributor, normalizeLabel } from '@/domain/normalizers/label';
 import { renderTemplate } from '@/libs/template';
 import { getRequiredElement, injectStyle } from '@/utils/dom';
+import { cloneDeep } from '@/utils/object';
 import { escapeHtml } from '@/utils/string';
 import { isHttpUrl, isWebarchive } from '@/utils/url';
 import { HeaderController } from './header';
@@ -25,6 +26,7 @@ const WIDGET_CSS = Object.values(
   import.meta.glob('./**/styles.css', { eager: true, query: '?inline', import: 'default' }),
 ).join('\n') as string;
 const WIDGET_STYLES_ID = `${USERSCRIPT.ID}-widget-styles`;
+/** How long the debug button shows whether the copy worked. */
 const DEBUG_FEEDBACK_DURATION_MS = 2000;
 
 /**
@@ -38,7 +40,7 @@ export interface WidgetHooks {
   /** Fired when the widget is closed (via header button or `reset()`). Safe to call repeatedly. */
   onClose?: () => void;
   /** Fired when the user docks the widget to a different side. */
-  onPositionChange?: (_side: 'left' | 'right') => void;
+  onPositionChange?: (_side: DockSide) => void;
 }
 
 /**
@@ -71,6 +73,9 @@ export class Widget {
   /** The cover that failed to load; the logo is shown instead of it. */
   private brokenThumb: string | null = null;
 
+  /**
+   * @param hooks - Callbacks that keep the rest of the page in sync with the widget.
+   */
   constructor(hooks: WidgetHooks = {}) {
     this.hooks = hooks;
   }
@@ -124,17 +129,23 @@ export class Widget {
     this.parseId++;
     this.isParsing = false;
 
-    this.state.currentPayload = null;
-    this.state.originalData = null;
-    this.state.editedData = null;
-
+    this.clearRelease();
     this.loader.setActive(false);
     this.preview.clear();
     this.status.set('Ready to parse...', 'info');
     this.submission.setHidden(true);
 
-    this.header.updateCover();
+    this.updateCover();
     this.hooks.onClose?.();
+  }
+
+  /**
+   * Forgets the parsed release, its edits and its payload.
+   */
+  private clearRelease(): void {
+    this.state.currentPayload = null;
+    this.state.originalData = null;
+    this.state.editedData = null;
   }
 
   /**
@@ -159,12 +170,33 @@ export class Widget {
   }
 
   /**
-   * Returns the cover of the current release, or `null` when there is none or it failed to load.
+   * Finds the cover to show for the current release.
+   *
+   * @returns The URL of the cover, or `null` when there is none or it failed to load.
    */
   private getThumb(): string | null {
     const thumb = this.state.editedData?.thumb ?? null;
 
     return thumb === this.brokenThumb ? null : thumb;
+  }
+
+  /**
+   * Shows the cover of the current release in the header and behind the widget, or removes the
+   * previous one.
+   */
+  private updateCover(): void {
+    const thumb = this.getThumb();
+    const { style } = document.documentElement;
+
+    // A scraped `file:` or `data:` value must never reach `url()`
+    if (isHttpUrl(thumb)) {
+      style.setProperty('--ds-thumb-url', `url('${thumb}')`);
+    }
+    else {
+      style.removeProperty('--ds-thumb-url');
+    }
+
+    this.header.updateCover();
   }
 
   /**
@@ -194,17 +226,8 @@ export class Widget {
     );
     this.preview = new PreviewController(this.state, getRequiredElement(this.element, '.discogs-submitter__content'), {
       onRendered: (rawJson) => {
-        this.status.setRawJson(rawJson);
-
-        // Only inject the thumb into CSS when it is a real http(s) URL — a scraped `file:`/`data:`
-        // value must never reach the `url()` sink.
-        const thumbUrl = this.state.editedData?.thumb;
-
-        if (isHttpUrl(thumbUrl)) {
-          document.documentElement.style.setProperty('--ds-thumb-url', `url('${thumbUrl}')`);
-        }
-
-        this.header.updateCover();
+        this.status.setDebugPayload(rawJson);
+        this.updateCover();
         this.submission.setHidden(false);
       },
     });
@@ -220,11 +243,11 @@ export class Widget {
 
   /**
    * Resets the format-related UI selections to the same defaults applied right after a parse:
-   * first supported format (or `WAV`), descriptions extracted from the title, empty free text.
+   * first supported format, descriptions extracted from the title, empty free text.
    * Shared by the initial parse and the "Restore all" action so both stay in sync.
    */
   private primeFormatDefaults(): void {
-    this.state.selectedFormat = this.state.currentDigitalStore?.supports?.formats?.[0] || 'WAV';
+    this.state.selectedFormat = this.state.currentDigitalStore?.supports.formats[0] || DEFAULT_FILE_FORMAT;
     this.state.selectedDescriptions = extractFormatFromTitle(this.state.originalData?.title);
     this.state.formatText = '';
   }
@@ -238,7 +261,7 @@ export class Widget {
       return;
     }
 
-    this.state.editedData = JSON.parse(JSON.stringify(this.state.originalData));
+    this.state.editedData = cloneDeep(this.state.originalData);
 
     this.primeFormatDefaults();
     this.preview.render();
@@ -263,14 +286,11 @@ export class Widget {
     this.status.set('Parsing current release...', 'info');
     this.loader.setActive(true);
 
-    // A reopened release still holds its previous parse, which a running submission would take as shown.
-    this.state.currentPayload = null;
-    this.state.originalData = null;
-    this.state.editedData = null;
-
+    // A reopened release still holds its previous parse, which a running submission would take as shown
+    this.clearRelease();
     this.submission.setHidden(true);
     this.preview.clear();
-    this.status.clearRawJson();
+    this.status.clearDebugPayload();
 
     try {
       await store.beforeParse?.();
@@ -285,9 +305,8 @@ export class Widget {
         throw new Error('No release found on the page. Wait until it is loaded and try again.');
       }
 
-      // Country is never auto-detected: default every release to "Worldwide" and let the user pick a
-      // specific country from the editable select if needed.
-      data.country = 'Worldwide';
+      // The country is never detected: the user picks another one if needed
+      data.country = DEFAULT_COUNTRY;
 
       const primaryArtistName = (data.artists?.[0]?.name || '').trim();
 
@@ -299,7 +318,7 @@ export class Widget {
       data.label = normalizeLabel(data.label, primaryArtistName);
 
       // A track without artists has those of the release; "Various" says nothing about a single track
-      if (primaryArtistName && primaryArtistName !== 'Various') {
+      if (primaryArtistName && primaryArtistName !== VARIOUS_ARTIST_NAME) {
         for (const track of data.tracks) {
           if (!track.artists?.length) {
             track.artists = data.artists;
@@ -307,27 +326,25 @@ export class Widget {
         }
       }
 
-      this.state.originalData = JSON.parse(JSON.stringify(data));
-      this.state.editedData = JSON.parse(JSON.stringify(data));
+      this.state.originalData = cloneDeep(data);
+      this.state.editedData = cloneDeep(data);
 
       this.primeFormatDefaults();
 
       // Pre-fill notes/submissionNotes from the mapper output so they show up in edit fields
-      if (this.state.editedData && this.state.originalData) {
-        const tempPayload = mapToPayload(this.state.editedData, unsafeWindow.location.href, {
-          format: this.state.selectedFormat || 'WAV',
-          descriptions: this.state.selectedDescriptions,
-        });
+      const initialPayload = mapToPayload(this.state.editedData, unsafeWindow.location.href, {
+        format: this.state.selectedFormat || DEFAULT_FILE_FORMAT,
+        descriptions: this.state.selectedDescriptions,
+      });
 
-        if (!this.state.editedData.notes && tempPayload._previewObject.notes) {
-          this.state.editedData.notes = tempPayload._previewObject.notes;
-          this.state.originalData.notes = tempPayload._previewObject.notes;
-        }
+      if (!this.state.editedData.notes && initialPayload._previewObject.notes) {
+        this.state.editedData.notes = initialPayload._previewObject.notes;
+        this.state.originalData.notes = initialPayload._previewObject.notes;
+      }
 
-        if (!this.state.editedData.submissionNotes) {
-          this.state.editedData.submissionNotes = tempPayload._previewObject.submissionNotes;
-          this.state.originalData.submissionNotes = tempPayload._previewObject.submissionNotes;
-        }
+      if (!this.state.editedData.submissionNotes) {
+        this.state.editedData.submissionNotes = initialPayload._previewObject.submissionNotes;
+        this.state.originalData.submissionNotes = initialPayload._previewObject.submissionNotes;
       }
 
       this.preview.render();
@@ -338,24 +355,23 @@ export class Widget {
         return;
       }
 
-      this.state.currentPayload = null;
-      this.state.originalData = null;
-      this.state.editedData = null;
+      this.clearRelease();
+      this.updateCover();
 
       const errorMessage = (error as Error).message || String(error);
 
       // Provider parse() may throw with scraped page text embedded in the message;
-      // escape it before it reaches the innerHTML-backed status banner.
+      // escape it before it reaches the innerHTML-backed status banner
       this.status.set(escapeHtml(errorMessage), 'error');
 
-      this.status.setRawError(`URL: ${unsafeWindow.location.href}\nVersion: ${USERSCRIPT.VERSION}\nError Trace:\n${(error as Error).stack || error}`);
+      this.status.setDebugPayload(`URL: ${unsafeWindow.location.href}\nVersion: ${USERSCRIPT.VERSION}\nError Trace:\n${(error as Error).stack || error}`);
     }
     finally {
       if (parseId === this.parseId) {
         this.isParsing = false;
         this.loader.setActive(false);
 
-        // A failed parse keeps its own error on screen.
+        // A failed parse keeps its own error on screen
         if (this.state.originalData) {
           this.submission.showMissedFailure();
         }
@@ -377,17 +393,17 @@ export class Widget {
     this.element.addEventListener('error', (event) => {
       this.brokenThumb = (event.target as HTMLElement).getAttribute('src');
 
-      this.header.updateCover();
+      this.updateCover();
     }, true);
   }
 
   /**
    * Switches the widget between the left and right docks by swapping the `is-position-*` class
-   * on the widget root. No-op when the requested side is already active.
+   * on the widget root.
    *
    * @param side - Target dock side.
    */
-  private setPosition(side: 'left' | 'right'): void {
+  private setPosition(side: DockSide): void {
     this.element.classList.toggle('is-position-left', side === 'left');
     this.element.classList.toggle('is-position-right', side === 'right');
 
@@ -398,7 +414,7 @@ export class Widget {
    * Copies the stored debug payload (raw JSON or error trace) to the clipboard and flashes the button.
    */
   private async handleDebugCopy(): Promise<void> {
-    const textToCopy = this.status.getRawJson();
+    const textToCopy = this.status.getDebugPayload();
 
     if (!textToCopy) {
       return;

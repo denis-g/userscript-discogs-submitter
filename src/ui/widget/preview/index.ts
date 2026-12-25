@@ -1,10 +1,11 @@
 import type { WidgetState } from '../types';
 import type { ArtistCredit, DiscogsPayload, ReleaseData } from '@/types';
+import { DEFAULT_FILE_FORMAT } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
 import { resolveFormatText } from '@/domain/normalizers/format';
 import { Select } from '@/ui/select';
 import { getRequiredElement } from '@/utils/dom';
-import { getValueByPath, setValueByPath } from '@/utils/object';
+import { cloneDeep, getValueByPath, setValueByPath } from '@/utils/object';
 import { handleFieldKeydown } from './keyboard';
 import { keepFocus, patchChildren } from './patch';
 import { renderFragment } from './renderer';
@@ -22,13 +23,21 @@ export interface PreviewControllerHooks {
 /** What a button of the preview does. */
 type PreviewAction = 'add' | 'remove' | 'date' | 'restore';
 
+/**
+ * Compares two artist names without case and outer spaces.
+ *
+ * @param left - The first name.
+ * @param right - The second name.
+ * @returns True when both name the same artist.
+ */
 function isSameName(left: string | undefined, right: string): boolean {
   return (left || '').trim().toLowerCase() === right.trim().toLowerCase();
 }
 
 /**
  * Owns the preview pane: maps `editedData` into the Discogs payload, renders the HTML,
- * wires field-level edit/restore handlers, and keeps track artists in sync with release artists.
+ * wires field-level edit/restore handlers, and renames an edited artist in the whole release,
+ * credits included.
  */
 export class PreviewController {
   private readonly state: WidgetState;
@@ -78,10 +87,10 @@ export class PreviewController {
     renderFragment(
       previewObject,
       {
-        selectedFormat: this.state.selectedFormat || 'WAV',
+        selectedFormat: this.state.selectedFormat || DEFAULT_FILE_FORMAT,
         selectedDescriptions: this.state.selectedDescriptions,
         formatText: this.state.formatText,
-        supports: this.state.currentDigitalStore.supports || { formats: [] },
+        supports: this.state.currentDigitalStore.supports,
       },
       fresh,
       this.state.editedData,
@@ -101,12 +110,15 @@ export class PreviewController {
 
   /**
    * Maps the edited data to the payload that "Submit" sends.
+   *
+   * @param editedData - The release with the edits of the user.
+   * @returns The payload, also stored in the widget state.
    */
   private updatePayload(editedData: ReleaseData): DiscogsPayload {
     this.state.formatText = resolveFormatText(this.state.selectedFormat, this.state.formatText);
 
     this.state.currentPayload = mapToPayload(editedData, unsafeWindow.location.href, {
-      format: this.state.selectedFormat || 'WAV',
+      format: this.state.selectedFormat || DEFAULT_FILE_FORMAT,
       descriptions: this.state.selectedDescriptions,
       formatText: this.state.formatText,
       country: editedData.country || '',
@@ -117,8 +129,7 @@ export class PreviewController {
 
   /**
    * Wires every preview-scoped DOM event to the `.discogs-submitter__content` container.
-   * Must be called exactly once at widget mount; not safe to call repeatedly
-   * (it adds listeners unconditionally with no deduplication).
+   * Must be called exactly once, from `Widget.init`: a second call would add the listeners again.
    */
   public bindEvents(): void {
     this.contentElement.addEventListener('pointerdown', event => this.trackPointer(event), true);
@@ -154,7 +165,10 @@ export class PreviewController {
 
         if (action) {
           event.preventDefault();
-          this.runAction(action.kind, action.button);
+
+          if (!event.repeat) {
+            this.runAction(action.kind, action.button);
+          }
         }
       }
     });
@@ -165,7 +179,7 @@ export class PreviewController {
       }
     });
 
-    // Keep auto-height textareas sized to their content as the user types.
+    // Keep auto-height textareas sized to their content as the user types
     this.contentElement.addEventListener('input', (event) => {
       const target = event.target;
 
@@ -179,6 +193,8 @@ export class PreviewController {
    * Marks the pointer as pressed until it is released anywhere on the page. The `click` comes right
    * after the release, so the postponed render waits for the next task. A press that opens the context
    * menu is not tracked: the menu may take its release.
+   *
+   * @param event - The `pointerdown` event.
    */
   private trackPointer(event: PointerEvent): void {
     if (this.isRenderHeld || event.button > 0 || event.ctrlKey) {
@@ -218,6 +234,11 @@ export class PreviewController {
     this.contentElement.innerHTML = '';
   }
 
+  /**
+   * Stores the changed format, descriptions or field and renders the result.
+   *
+   * @param event - The `change` event of a control in the preview.
+   */
   private handleChange(event: Event): void {
     const target = event.target as HTMLElement;
 
@@ -239,7 +260,7 @@ export class PreviewController {
       this.updateEditedData(target, value);
 
       // Pressing a button leaves the edited field first: a render now could move the button away
-      // from the pointer before its click. The payload does not wait: "Submit" may come before the render
+      // from the pointer before its click. The payload does not wait: "Submit" may come before the render.
       if (this.isRenderHeld) {
         this.isRenderPending = true;
         this.updatePayload(this.state.editedData);
@@ -263,8 +284,8 @@ export class PreviewController {
   }
 
   /**
-   * Maps an event target to the preview action button it belongs to, matching add → remove →
-   * date → restore in priority order. Shared by the click and keyboard handlers.
+   * Maps an event target to the preview action button it belongs to, matching add, remove,
+   * date, restore in this order. Shared by the click and keyboard handlers.
    *
    * @param target - The event target.
    * @returns The matched action kind and its button, or `null` when the target is not an action button.
@@ -352,6 +373,7 @@ export class PreviewController {
    * Reads the parsed value of a field.
    *
    * @param path - The dot-notation path of the field in `editedData`.
+   * @returns The parsed value, or `undefined` for an entry the user added.
    */
   private getOriginalValue(path: string): unknown {
     const entryMatch = path.match(/^(.*artists\.\d+)\.(\w+)$/);
@@ -365,6 +387,11 @@ export class PreviewController {
     return entry && getValueByPath(this.originals.get(entry), entryMatch[2]);
   }
 
+  /**
+   * Puts the parsed value back into the field of a "restore" button and re-renders.
+   *
+   * @param element - The restore button sharing its sibling field's `data-field`/index metadata.
+   */
   private handleRestore(element: HTMLElement): void {
     const path = resolvePath(element);
 
@@ -385,7 +412,7 @@ export class PreviewController {
       else {
         // Deep copy for object values (e.g. an entire track) so subsequent edits don't mutate originalData
         const valueToRestore = typeof originalValue === 'object' && originalValue !== null
-          ? JSON.parse(JSON.stringify(originalValue))
+          ? cloneDeep(originalValue)
           : originalValue;
 
         setValueByPath(this.state.editedData, path, valueToRestore);
@@ -458,6 +485,12 @@ export class PreviewController {
     }
   }
 
+  /**
+   * Stores the new value of an edited field; a new artist name goes to the whole release.
+   *
+   * @param element - The edited field.
+   * @param value - Its new value.
+   */
   private updateEditedData(element: HTMLElement, value: string): void {
     const path = resolvePath(element);
 
@@ -497,6 +530,7 @@ export class PreviewController {
    * track artists and all credits. An entry without a name has no namesakes.
    *
    * @param entry - The entry the user edits or restores.
+   * @returns The entries with that name, the given one included unless its name is cleared.
    */
   private getNamesakes(entry: ArtistCredit): ArtistCredit[] {
     const { editedData } = this.state;

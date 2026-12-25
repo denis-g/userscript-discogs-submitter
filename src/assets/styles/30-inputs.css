@@ -1,10 +1,9 @@
 .discogs-submitter__select,
-.discogs-submitter__input,
 .discogs-submitter__textarea {
   display: inline-block;
   position: relative;
   z-index: 1;
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   border: 1px solid rgba(var(--ds-palette-secondary-color), 0.25);
   border-radius: calc(var(--ds-radius) / 4);
   background: rgba(var(--ds-palette-secondary-color), 0.075);
@@ -17,10 +16,10 @@
   font-family: inherit;
 }
 
-.discogs-submitter__input,
 .discogs-submitter__textarea {
   max-width: 100%;
   field-sizing: content;
+  resize: none;
   white-space: pre-wrap;
   word-break: break-word;
 
@@ -37,15 +36,9 @@
   }
 }
 
-.discogs-submitter__textarea {
-  resize: none;
-}
-
 .discogs-submitter__select {
   --min-width: 60px;
   --max-width: 160px;
-  display: inline-block;
-  position: relative;
   vertical-align: middle;
   min-width: var(--min-width);
   max-width: var(--max-width);
@@ -53,20 +46,9 @@
 
   &.is-open {
     z-index: 2;
-    outline-width: 0.1px;
     outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
     border-color: rgba(var(--ds-palette-secondary-color), 1);
     background: rgba(var(--ds-palette-primary-color), 1);
-
-    .discogs-submitter__select__placeholder {
-      &.is-selected {
-        color: rgba(var(--ds-palette-secondary-color), 1);
-      }
-
-      &:not(.is-selected) {
-        color: rgba(var(--ds-palette-secondary-color), 0.4);
-      }
-    }
 
     .discogs-submitter__select__arrow {
       transform: rotate(180deg);
@@ -78,21 +60,21 @@
       opacity: 1;
       /* Visible at once: the search field cannot take the focus while the list is still hidden. */
       transition:
-        all 0.3s ease,
+        var(--ds-transition),
         visibility 0s;
     }
   }
 }
 
 .discogs-submitter__select__arrow {
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   fill: currentColor;
   width: 1em;
   height: 1em;
 }
 
 .discogs-submitter__select__placeholder {
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -128,11 +110,13 @@
   max-width: calc(var(--max-width) + 4px);
   max-height: 200px;
   overflow-y: auto;
+  /* The option chosen by the arrows must not stop under the sticky search field. */
+  scroll-padding-top: 2.5em;
   -webkit-overflow-scrolling: touch;
   transform: translateY(10px) scale(0.9);
   transform-origin: 0 0;
   opacity: 0;
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
   border: 1px solid rgba(var(--ds-palette-secondary-color), 1);
   border-radius: calc(var(--ds-radius) / 4);
@@ -166,7 +150,7 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: calc(var(--ds-gap) / 4);
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   cursor: pointer;
   padding: 2px 4px;
 
@@ -194,32 +178,19 @@
     }
   }
 
-  &.is-showing {
-    transform: scale(0);
-    opacity: 0;
-    animation: ds-scale-up 0.3s ease forwards;
-  }
-
   .discogs-submitter__checkbox {
     flex: 0 0 auto;
+  }
+
+  /* Hidden, not removed: the text of every option starts at the same place. */
+  &:not(.is-selected) .discogs-submitter__checkbox {
+    visibility: hidden;
   }
 }
 
 .discogs-submitter__checkbox {
-  transition: all 0.3s ease;
+  transition: var(--ds-transition);
   fill: currentColor;
   width: 1.75em;
   height: 1.75em;
-}
-
-@keyframes ds-scale-up {
-  0% {
-    transform: scale(0);
-    opacity: 0;
-  }
-
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
 }
