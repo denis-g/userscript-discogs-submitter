@@ -1,8 +1,11 @@
 import { buildCreditRegexes } from '@/utils/regex';
 
+/** The name Discogs uses for a release by many artists. */
+export const VARIOUS_ARTIST_NAME = 'Various';
+
 /**
- * Regex patterns for identifying "Various Artists" across different languages and abbreviations.
- * Used to trigger fallback to the standardized "Various" artist name on Discogs.
+ * Patterns of a "Various Artists" name in different languages and abbreviations.
+ * A match is replaced with `VARIOUS_ARTIST_NAME`.
  */
 export const VARIOUS_ARTISTS = buildCreditRegexes(
   [

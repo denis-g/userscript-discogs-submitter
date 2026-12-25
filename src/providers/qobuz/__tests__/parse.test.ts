@@ -11,7 +11,7 @@ describe('qobuz provider', () => {
     expect(qobuz.test(url)).toBe(expected);
   });
 
-  it('should parse release data from JSON-LD and DOM', async () => {
+  it('parses release data from the JSON-LD and the DOM', async () => {
     document.body.innerHTML = `
       <script type="application/ld+json">
         {
@@ -180,7 +180,7 @@ describe('qobuz provider', () => {
     ['https://example.com/images/covers/cover_150.jpg', 'https://example.com/images/covers/cover_max.jpg'],
     ['https://example.com/images/covers/cover_300.jpg', 'https://example.com/images/covers/cover_max.jpg'],
     ['https://example.com/images/covers/cover_800.jpg', 'https://example.com/images/covers/cover_max.jpg'],
-  ])('should transform cover URL from %s to %s', async (sourceUrl, expectedMaxUrl) => {
+  ])('takes the largest cover for %s: %s', async (sourceUrl, expectedMaxUrl) => {
     document.body.innerHTML = `
       <img class="album-cover__image" src="${sourceUrl}" />
       <div id="playerTracks"></div>

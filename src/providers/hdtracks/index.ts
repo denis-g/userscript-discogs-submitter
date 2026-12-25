@@ -8,8 +8,6 @@ import { matchUrls } from '@/utils/url';
 
 /**
  * Adapter configuration for the HDtracks digital store.
- *
- * @type {StoreAdapter}
  */
 export const hdtracks: StoreAdapter = {
   id: 'hdtracks',
@@ -20,7 +18,7 @@ export const hdtracks: StoreAdapter = {
     formats: ['WAV', 'FLAC', 'AIFF', 'ALAC', 'DSF'],
   },
   parse: async () => {
-    // get current page context
+    // The page being swiped away stays in the DOM: prefer the one that is not
     const context = document.querySelector('.list-page.page-current:not(.page-swipeback-active)') || document.querySelector('.list-page.page-current');
     const albumCover = getTextFromTag('.list-info .list-cover', context, 'style')?.match(/background-image:\s*url\("?(.*?)"?\)/)?.[1] ?? null;
     const albumExtraArtists: ArtistCredit[] = [];
@@ -32,8 +30,8 @@ export const hdtracks: StoreAdapter = {
     const albumTracks = Array.from((context || document).querySelectorAll('.tracks-table .list:not(.tracks-table-header) > ul > li')).map((track: Element, index: number) => {
       const trackPosition = `${index + 1}`;
       const trackExtraArtists: ArtistCredit[] = [];
-      const trackArtists = normalizeArtists(getTextFromTag('.item-cell.artist', track, '', false, true), trackExtraArtists);
-      const trackTitle = normalizeTitle(getTextFromTag('.item-cell.title', track, '', false, true), trackExtraArtists);
+      const trackArtists = normalizeArtists(getTextFromTag('.item-cell.artist', track, '', true), trackExtraArtists);
+      const trackTitle = normalizeTitle(getTextFromTag('.item-cell.title', track, '', true), trackExtraArtists);
       const trackDuration = normalizeDuration(getTextFromTag('.item-cell.duration .duration-container', track));
 
       return {

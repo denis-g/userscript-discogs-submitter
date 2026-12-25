@@ -14,7 +14,7 @@ import { escapeRegExp } from './regex';
  */
 export function matchUrls(...patterns: string[]): (_url: string) => boolean {
   const regexes = patterns.map(pattern =>
-    // Escape the literal pattern, then turn the escaped `\*` wildcard back into `.*`.
+    // The escape turns the wildcard into `\*`, so it becomes `.*` only after it
     new RegExp(`^${escapeRegExp(pattern).replace(/\\\*/g, '.*')}$`, 'i'),
   );
 
@@ -41,7 +41,7 @@ export function isWebarchive(): boolean {
     return url.hostname === 'web.archive.org' && url.pathname.startsWith('/web/');
   }
   catch {
-    // ignore — fall through
+    // No `unsafeWindow` or no valid URL: not a snapshot
   }
 
   return false;
@@ -58,9 +58,9 @@ export function isWebarchive(): boolean {
  *
  * @example
  * ```typescript
- * console.log(isHttpUrl('https://f4.bcbits.com/img/a1.jpg')); // true
- * console.log(isHttpUrl('file:///etc/passwd'));               // false
- * console.log(isHttpUrl(null));                               // false
+ * console.log(isHttpUrl('https://example.com/cover.jpg')); // true
+ * console.log(isHttpUrl('file:///etc/passwd')); // false
+ * console.log(isHttpUrl(null)); // false
  * ```
  */
 export function isHttpUrl(value: string | null | undefined): boolean {

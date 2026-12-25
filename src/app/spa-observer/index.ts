@@ -1,4 +1,6 @@
+/** How long the page must stay unchanged before a mutation is reported. */
 const MUTATION_DEBOUNCE_MS = 100;
+/** When to look at the page again after a URL change. */
 const POST_NAVIGATION_DELAYS_MS = [100, 300, 600, 1000];
 
 /**
@@ -19,7 +21,7 @@ function getPageUrl(url: string): string {
  * Callbacks the app registers with the observer.
  */
 export interface SpaObserverHandlers {
-  /** Fired (debounced) on DOM mutations — lets the app re-detect the active store after SPA renders. */
+  /** Fired (debounced) on DOM mutations, so the app can re-detect the active store after SPA renders. */
   onMutate: () => void;
   /** Fired when the page changes (`pushState`, `replaceState`, back / forward), not on a new query or anchor. */
   onUrlChange: () => void;
@@ -28,9 +30,9 @@ export interface SpaObserverHandlers {
 /**
  * Watches the host page for two distinct events the userscript cares about:
  *
- *  1. Generic DOM mutations (new nodes inserted by the host SPA's renderer) — debounced
+ *  1. Generic DOM mutations (new nodes inserted by the host SPA's renderer): debounced
  *     and reported via `onMutate` so the app can re-detect the active store.
- *  2. URL changes (SPA navigation) — reported via `onUrlChange`, followed by a series of
+ *  2. URL changes (SPA navigation): reported via `onUrlChange`, followed by a series of
  *     scheduled `onMutate` calls because the host page typically re-renders asynchronously
  *     after the URL flip.
  *
@@ -41,9 +43,11 @@ export interface SpaObserverHandlers {
  */
 export class SpaObserver {
   private currentUrl: string;
-  private mutationObserver: MutationObserver | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /**
+   * Remembers the current page, so only a later change is reported.
+   */
   constructor() {
     this.currentUrl = getPageUrl(unsafeWindow.location.href);
   }
@@ -66,16 +70,15 @@ export class SpaObserver {
 
       this.debounceTimer = setTimeout(handlers.onMutate, MUTATION_DEBOUNCE_MS);
     };
-
-    this.mutationObserver = new MutationObserver(handleMutation);
+    const mutationObserver = new MutationObserver(handleMutation);
 
     // Not `<body>`: a store may replace it on navigation (Turbo), and an observer of the old one goes silent
-    this.mutationObserver.observe(document.documentElement, {
+    mutationObserver.observe(document.documentElement, {
       childList: true,
       subtree: true,
     });
 
-    // Fires on `pushState` and `replaceState` too, unlike `popstate`.
+    // Fires on `pushState` and `replaceState` too, unlike `popstate`
     unsafeWindow.navigation?.addEventListener('currententrychange', checkUrl);
     unsafeWindow.addEventListener('popstate', checkUrl);
   }
@@ -98,7 +101,7 @@ export class SpaObserver {
     handlers.onUrlChange();
 
     // The host SPA usually renders the new view asynchronously; trigger several delayed mutates
-    // so the app can re-detect the active store as the DOM settles.
+    // so the app can re-detect the active store as the DOM settles
     POST_NAVIGATION_DELAYS_MS.forEach(delay => setTimeout(handlers.onMutate, delay));
   }
 }

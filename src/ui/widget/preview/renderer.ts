@@ -1,14 +1,13 @@
 import type { PreviewRenderOptions } from './types';
 import type { ArtistCredit, DiscogsPayloadData, ReleaseData } from '@/types';
-import { FILE_FORMATS, RELEASE_TYPES } from '@/config';
-import { ALLOWED_COUNTRIES } from '@/config/countries';
+import { ALLOWED_COUNTRIES, NO_CATALOG_NUMBER, RELEASE_TYPES } from '@/config';
 import { renderTemplate } from '@/libs/template';
 import template from './template.html?raw';
 
 /**
  * Builds the preview template's data object from the prepared payload and edit state,
- * then renders it into the container. Pure data-shaping — no controller state, no DOM
- * mutation outside the target container.
+ * then renders it into the container. Changes neither the controller state nor the DOM outside
+ * the container.
  *
  * @param release - The prepared preview payload from `mapToPayload`.
  * @param options - UI configuration (selected format/descriptions/free text, supported formats).
@@ -36,14 +35,13 @@ export function renderFragment(
       _index: index,
       _last: index === releaseArtists.length - 1,
       _canRestore: !addedEntries.has(artist),
-      // A release must keep at least one artist, so the last remaining one cannot be removed.
+      // A release must keep at least one artist, so the last remaining one cannot be removed
       _canRemove: releaseArtists.length > 1,
     })),
     rawTitle: editedData.title,
     rawLabel: editedData.label || '',
-    rawNumber: editedData.number || 'none',
+    rawNumber: editedData.number || NO_CATALOG_NUMBER,
     rawReleased: editedData.released || '',
-    rawCountry: editedData.country || '',
     // Release-level credits (extraartists) from editedData
     rawExtraartists: (editedData.extraartists || []).map((credit, index) => ({
       ...credit,
@@ -56,8 +54,7 @@ export function renderFragment(
       _value: country,
       isSelected: country === editedData.country,
     })),
-    selectedFormat,
-    availableFormats: (supports.formats || FILE_FORMATS).map(format => ({
+    availableFormats: supports.formats.map(format => ({
       _value: format,
       isSelected: format === selectedFormat,
     })),

@@ -14,9 +14,9 @@ describe('bleep provider', () => {
   });
 
   it.each([
-    ['https://d1rgjmn2wmqeif.cloudfront.net/r/g/606319.jpg', 'https://d1rgjmn2wmqeif.cloudfront.net/r/s/606319.jpg', 'https://d1rgjmn2wmqeif.cloudfront.net/r/b/606319.jpg'],
+    ['https://images.example.com/r/g/1.jpg', 'https://images.example.com/r/s/1.jpg', 'https://images.example.com/r/b/1.jpg'],
     // The archive may not hold the other sizes
-    ['https://web.archive.org/web/2020im_/https://d1rgjmn2wmqeif.cloudfront.net/r/g/1.jpg', 'https://web.archive.org/web/2020im_/https://d1rgjmn2wmqeif.cloudfront.net/r/g/1.jpg', 'https://web.archive.org/web/2020im_/https://d1rgjmn2wmqeif.cloudfront.net/r/g/1.jpg'],
+    ['https://web.archive.org/web/2020im_/https://images.example.com/r/g/1.jpg', 'https://web.archive.org/web/2020im_/https://images.example.com/r/g/1.jpg', 'https://web.archive.org/web/2020im_/https://images.example.com/r/g/1.jpg'],
   ])('takes the largest cover instead of the medium one of the page: %s', async (image, thumb, cover) => {
     document.body.innerHTML = `<div class="product-page"><div class="main-product-image"><img src="${image}"></div></div>`;
 
@@ -34,7 +34,7 @@ describe('bleep provider', () => {
     expect(result.extraartists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
   });
 
-  it('should parse release data correctly', async () => {
+  it('parses release data from the DOM', async () => {
     document.body.innerHTML = `
       <div class="product-page">
         <div class="main-product-image">
@@ -92,7 +92,8 @@ describe('bleep provider', () => {
       join: ',',
     });
   });
-  it('should parse release data correctly (alternative single-artist markup)', async () => {
+
+  it('parses the markup of a release by a single artist', async () => {
     document.body.innerHTML = `
       <div class="product-page">
         <div class="main-product-image">

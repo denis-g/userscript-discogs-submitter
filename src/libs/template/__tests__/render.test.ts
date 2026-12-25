@@ -75,24 +75,10 @@ describe('renderTemplate', () => {
     expect(container.textContent?.replace(/\s+/g, ' ').trim()).toBe('0:A(first) 1:B(last)');
   });
 
-  it('handles data-loop directive with objects', () => {
-    const template = `
-      <dl>
-        <var data-loop="meta" data-unwrap>
-          <dt><var>_key</var></dt>
-          <dd><var>_value</var></dd>
-        </var>
-      </dl>
-    `;
-    const data = {
-      meta: {
-        Label: 'Mute',
-        Catalog: 'STUMM1',
-      },
-    };
+  it('rejects a data-loop over anything but an array', () => {
+    const template = '<ul><li data-loop="items"><var></var></li></ul>';
 
-    renderTemplate(template, data, container);
-    expect(container.textContent?.replace(/\s+/g, ' ').trim()).toBe('Label Mute Catalog STUMM1');
+    expect(() => renderTemplate(template, { items: { title: 'Track Title' } }, container)).toThrow('items');
   });
 
   it('handles nested loops', () => {
@@ -181,7 +167,7 @@ describe('renderTemplate', () => {
     expect(container.innerHTML).toBe('<div class="wrapper">Inner Content</div>');
   });
 
-  it('handles complex VA detection logic from widget', () => {
+  it('handles nested unwrapped conditions in a loop', () => {
     const template = `
       <var data-loop="releaseArtists" data-unwrap>
         <span data-text="name"></span><var data-if="!_last" data-unwrap><var data-if="join"><var>join</var></var></var></var>

@@ -1,4 +1,5 @@
 import type { ArtistCredit, StoreAdapter } from '@/types';
+import { VARIOUS_ARTIST_NAME } from '@/config';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
@@ -11,6 +12,7 @@ import { matchUrls } from '@/utils/url';
  * Reads the catalog number: the text after the "Cat:" label, or its own element before 2020.
  *
  * @param release - The element with the release.
+ * @returns The catalog number, or null when the page has none.
  */
 function getCatalogNumber(release: Element | null): string | null {
   const label = Array.from(release?.querySelectorAll('strong') ?? []).find(element => element.textContent.trim() === 'Cat:');
@@ -23,7 +25,6 @@ function getCatalogNumber(release: Element | null): string | null {
  *
  * The store is closed and its API with it: only the pages kept by the Web Archive are left. The
  * selectors cover the layouts since 2020 (`.product-*`) and the one before (`#product_*`).
- * @type {StoreAdapter}
  */
 export const junodownload: StoreAdapter = {
   id: 'junodownload',
@@ -43,20 +44,21 @@ export const junodownload: StoreAdapter = {
     const albumTitle = normalizeAlbumTitle(getTextFromTag('.product-title a, #product_heading_title a', release), albumExtraArtists);
     const albumLabel = getTextFromTag('.product-label, #product_heading_label', release);
     const albumReleased = normalizeReleaseDate(getTextFromTag('[itemprop="datePublished"]', release));
-    const isCompilation = albumArtists[0]?.name === 'Various';
+    const isCompilation = albumArtists[0]?.name === VARIOUS_ARTIST_NAME;
     const albumTracks = Array.from(document.querySelectorAll('[id^="title-"][itemprop="name"]')).map((element, index) => {
       const row = element.closest('.product-tracklist-track, tr');
       const rawTitle = cleanString(element.textContent) || '';
       const rawArtist = getTextFromTag('meta[itemprop="byArtist"]', row, 'content');
+      const artistPrefix = `${rawArtist} - `;
       const durationCell = row?.querySelector('meta[itemprop="duration"]')?.parentElement;
       const trackExtraArtists: ArtistCredit[] = [];
       let trackArtists = albumArtists;
       let trackTitle: string;
 
       // Tracks of a compilation are named "Artist - Title"
-      if (rawArtist && rawTitle.startsWith(`${rawArtist} - `)) {
+      if (rawArtist && rawTitle.startsWith(artistPrefix)) {
         trackArtists = normalizeArtists(rawArtist, trackExtraArtists);
-        trackTitle = normalizeTitle(rawTitle.slice(rawArtist.length + 3), trackExtraArtists);
+        trackTitle = normalizeTitle(rawTitle.slice(artistPrefix.length), trackExtraArtists);
       }
       else if (isCompilation) {
         ({ artists: trackArtists, title: trackTitle } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists));

@@ -37,7 +37,7 @@ describe('beatport provider', () => {
     expect(beatport.test(url)).toBe(true);
   });
 
-  it('should parse release data from API responses', async () => {
+  it('parses release data from the API responses', async () => {
     openPage('/release/album-title/1368940');
     vi.mocked(networkRequest).mockImplementation(async (options) => {
       const url = typeof options.url === 'string' ? options.url : '';
@@ -86,7 +86,7 @@ describe('beatport provider', () => {
     expect(result.tracks[0].bpm).toBe(124);
   });
 
-  it('should filter out featured/remix artists from main track artists', async () => {
+  it('leaves featured artists and remixers out of the main track artists', async () => {
     openPage('/es/release/release-title/987654/?utm_source=x#tracks');
     vi.mocked(networkRequest).mockImplementation(async (options) => {
       const url = typeof options.url === 'string' ? options.url : '';
@@ -183,7 +183,7 @@ describe('beatport provider', () => {
 
     it.each([
       ['Club Remix', ['Artist Two'], ['Artist Two']],
-      ['Artist Two ATARI Remix', ['Artist Two'], ['Artist Two']],
+      ['Artist Two TITLE Remix', ['Artist Two'], ['Artist Two']],
       ['One & Two Remix', ['One & Two'], ['One & Two']],
       ['Artist Two Remix', [], ['Artist Two']],
       ['Original Mix', ['Artist One'], []],

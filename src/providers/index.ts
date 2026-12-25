@@ -44,7 +44,7 @@ export const DigitalStoreRegistry = {
     bleep,
     hdtracks,
     boomkat,
-  ] as StoreAdapter[],
+  ],
 
   /**
    * Detects the correct digital store based on the current window location.

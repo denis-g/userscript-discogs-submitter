@@ -66,15 +66,8 @@ describe('regex utilities', () => {
     it('builds a pattern for detecting Oxford commas', () => {
       const regex = buildOxfordPattern(['&', 'and']);
 
-      expect(regex).not.toBeNull();
-      if (regex) {
-        expect('Artist One, Artist Two, & Artist Three'.replace(regex, ' $1 ')).toBe('Artist One, Artist Two & Artist Three');
-        expect('Artist One, Artist Two, and Artist Three'.replace(regex, ' $1 ')).toBe('Artist One, Artist Two and Artist Three');
-      }
-    });
-
-    it('returns null if no non-comma joiners provided', () => {
-      expect(buildOxfordPattern([','])).toBeNull();
+      expect('Artist One, Artist Two, & Artist Three'.replace(regex, ' $1 ')).toBe('Artist One, Artist Two & Artist Three');
+      expect('Artist One, Artist Two, and Artist Three'.replace(regex, ' $1 ')).toBe('Artist One, Artist Two and Artist Three');
     });
   });
 });

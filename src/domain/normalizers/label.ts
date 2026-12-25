@@ -1,4 +1,4 @@
-import { DISTRIBUTORS } from '@/config';
+import { DISTRIBUTORS, NOT_ON_LABEL } from '@/config';
 import { cleanString } from '@/utils/string';
 
 /**
@@ -6,6 +6,12 @@ import { cleanString } from '@/utils/string';
  *
  * @param label - The raw label name from the store.
  * @returns True for a known distributor (case-insensitive).
+ *
+ * @example
+ * ```typescript
+ * console.log(isDistributor('distrokid')); // true
+ * console.log(isDistributor('Label Name')); // false
+ * ```
  */
 export function isDistributor(label: string | null | undefined): boolean {
   const name = cleanString(label)?.toLowerCase();
@@ -24,8 +30,8 @@ export function isDistributor(label: string | null | undefined): boolean {
  *
  * @example
  * ```typescript
- * normalizeLabel('ARTIST NAME', 'Artist Name'); // "Not On Label (Artist Name Self-released)"
- * normalizeLabel('Label Name', 'Artist Name'); // "Label Name"
+ * console.log(normalizeLabel('ARTIST NAME', 'Artist Name')); // 'Not On Label (Artist Name Self-released)'
+ * console.log(normalizeLabel('Label Name', 'Artist Name')); // 'Label Name'
  * ```
  */
 export function normalizeLabel(label: string | null | undefined, primaryArtistName: string | null | undefined): string {
@@ -33,11 +39,11 @@ export function normalizeLabel(label: string | null | undefined, primaryArtistNa
   const cleanArtist = cleanString(primaryArtistName) || '';
 
   if (!cleanLabel) {
-    return 'Not On Label';
+    return NOT_ON_LABEL;
   }
 
   if (cleanArtist && cleanLabel.toLowerCase() === cleanArtist.toLowerCase()) {
-    return `Not On Label (${cleanArtist} Self-released)`;
+    return `${NOT_ON_LABEL} (${cleanArtist} Self-released)`;
   }
 
   return cleanLabel;

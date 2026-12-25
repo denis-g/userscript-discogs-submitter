@@ -87,7 +87,7 @@ describe('spaObserver', () => {
 
     page.navigate(NEXT_URL);
 
-    // Each mutation comes before the 100 ms debounce of the previous one ends.
+    // Each mutation comes before the 100 ms debounce of the previous one ends
     for (let step = 0; step < 3; step++) {
       document.body.append(document.createElement('div'));
 

@@ -2,7 +2,7 @@ import iconBug from '@/assets/icons/bug.svg?raw';
 import iconCalendar from '@/assets/icons/calendar.svg?raw';
 import iconChevronDown from '@/assets/icons/chevron-down.svg?raw';
 import iconClose from '@/assets/icons/close.svg?raw';
-import imageLogo from '@/assets/icons/logo.svg?raw';
+import iconLogo from '@/assets/icons/logo.svg?raw';
 import iconPlus from '@/assets/icons/plus.svg?raw';
 import iconRotateLeft from '@/assets/icons/rotate-left.svg?raw';
 import iconSquareCheck from '@/assets/icons/square-check.svg?raw';
@@ -11,16 +11,16 @@ import { USERSCRIPT } from '@/config';
 import { getRequiredElement } from '@/utils/dom';
 
 /**
- * Icon id → raw SVG source. Keys become `<symbol id="...">` ids consumed by
- * widget templates via `<use href="#ds-...">`.
+ * The raw SVG source of every icon by its id. Keys become `<symbol id="...">` ids consumed by
+ * widget templates via `<use href="#ds-icon-...">`.
  */
 const ICON_REGISTRY: Record<string, string> = {
-  'ds-logo': imageLogo,
+  'ds-icon-logo': iconLogo,
   'ds-icon-close': iconClose,
   'ds-icon-bug': iconBug,
   'ds-icon-chevron-down': iconChevronDown,
-  'ds-square-check': iconSquareCheck,
-  'ds-rotate-left': iconRotateLeft,
+  'ds-icon-square-check': iconSquareCheck,
+  'ds-icon-rotate-left': iconRotateLeft,
   'ds-icon-calendar': iconCalendar,
   'ds-icon-plus': iconPlus,
   'ds-icon-trash': iconTrash,
@@ -29,7 +29,7 @@ const ICON_REGISTRY: Record<string, string> = {
 /**
  * Builds and mounts the shared SVG sprite (`<svg id="${USERSCRIPT.ID}-svg-sprite">`) in `<body>`.
  * Every entry from `ICON_REGISTRY` is parsed and re-emitted as a `<symbol>` so widget templates
- * can reference icons via `<use href="#ds-icon-...">`. Idempotent — repeat calls are no-ops.
+ * can reference icons via `<use href="#ds-icon-...">`. Repeat calls do nothing.
  */
 export function mountSvgSprite(): void {
   const spriteId = `${USERSCRIPT.ID}-svg-sprite`;

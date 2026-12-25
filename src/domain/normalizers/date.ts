@@ -1,3 +1,4 @@
+/** The first three letters of the English month names, in the order of the year. */
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** Date formats of the stores, tried in this order. A pattern without a month yields the year alone. */
 const DATE_PATTERNS = [
@@ -33,6 +34,7 @@ function parseMonth(month: string): string | null {
 
 /**
  * Normalizes various raw date strings into standard `YYYY-MM-DD` or `YYYY` formats.
+ * A month without a day gives `YYYY-MM-00`.
  *
  * Supports patterns from specific stores (e.g. Bandcamp's `DD Mmm YYYY`).
  *
@@ -43,6 +45,7 @@ function parseMonth(month: string): string | null {
  * ```typescript
  * console.log(normalizeReleaseDate('05 Aug 2024')); // '2024-08-05'
  * console.log(normalizeReleaseDate('14 April, 2011')); // '2011-04-14'
+ * console.log(normalizeReleaseDate('Aug 2024')); // '2024-08-00'
  * console.log(normalizeReleaseDate('2009')); // '2009'
  * ```
  */

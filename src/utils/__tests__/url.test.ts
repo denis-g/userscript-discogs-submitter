@@ -16,10 +16,11 @@ describe('url utilities', () => {
     });
 
     it('matches multiple patterns', () => {
-      const isStore = matchUrls('https://*.example.com/*', 'https://*.example.com/*');
+      const isStore = matchUrls('https://*.example.com/*', 'https://store.example.org/release/*');
 
       expect(isStore('https://artist.example.com/album')).toBe(true);
-      expect(isStore('https://www.example.com/release/title/123456')).toBe(true);
+      expect(isStore('https://store.example.org/release/123456')).toBe(true);
+      expect(isStore('https://store.example.org/artist/123456')).toBe(false);
     });
 
     it('is case-insensitive', () => {

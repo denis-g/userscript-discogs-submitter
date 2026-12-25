@@ -1,12 +1,15 @@
+/** The side of the window the widget and its button are docked to. */
+export type DockSide = 'left' | 'right';
+
 /**
  * Represents an individual artist credit for a track or release.
  */
 export interface ArtistCredit {
   /** The normalized name of the artist. */
   name: string;
-  /** The specific role the artist performed (e.g., "Remix", "Producer"). */
+  /** The specific role the artist performed (e.g. "Remix", "Producer"). */
   role?: string;
-  /** The joining string if this artist is listed alongside others (e.g., "feat.", "&", ","). */
+  /** The joining string if this artist is listed alongside others (e.g. "feat.", "&", ","). */
   join?: string;
 }
 
@@ -14,7 +17,7 @@ export interface ArtistCredit {
  * Describes the audio formats supported by a specific digital store.
  */
 export interface StoreFormatOptions {
-  /** A list of available format names (e.g., ["MP3", "WAV", "FLAC"]). */
+  /** A list of available format names (e.g. ["MP3", "WAV", "FLAC"]). */
   formats: string[];
 }
 
@@ -22,7 +25,7 @@ export interface StoreFormatOptions {
  * An adapter interface for parsing release data from a specific digital store.
  */
 export interface StoreAdapter {
-  /** The unique identifier for the store (e.g., "bandcamp", "qobuz"). */
+  /** The unique identifier for the store (e.g. "bandcamp", "qobuz"). */
   id: string;
   /**
    * Tests if the adapter can handle the given URL.
@@ -42,7 +45,7 @@ export interface StoreAdapter {
   supports: StoreFormatOptions;
   /**
    * Optional lifecycle hook invoked right before `parse()`. Use it for any host-page side-effect
-   * that needs to settle before scraping — e.g. nudging an SPA to render hidden DOM, triggering a
+   * that needs to settle before scraping, e.g. nudging an SPA to render hidden DOM, triggering a
    * lazy data load, scrolling into view. Failures must be swallowed by the hook itself; the parse
    * flow continues regardless.
    *
@@ -61,15 +64,15 @@ export interface StoreAdapter {
  * Represents the parsed data for an individual track.
  */
 export interface TrackData {
-  /** The track's position (e.g., "1", "A1"). */
+  /** The track's position (e.g. "1", "A1"). */
   pos: string;
   /** The main artists credited for this track. */
   artists: ArtistCredit[];
-  /** Additional contributors (e.g., remixers, producers). */
+  /** Additional contributors (e.g. remixers, producers). */
   extraartists: ArtistCredit[];
   /** The track title. */
   title: string;
-  /** The track duration in MM:SS format. */
+  /** The track duration in the M:SS or H:MM:SS format. */
   duration: string;
   /** The track's Beats Per Minute, if available. */
   bpm?: number;
@@ -79,11 +82,11 @@ export interface TrackData {
  * Describes the physical or digital format of the Discogs release.
  */
 export interface DiscogsFormat {
-  /** The name of the format (e.g., "File", "Vinyl"). */
+  /** The name of the format (e.g. "File", "Vinyl"). */
   name: string;
-  /** The quantity of items in this format (e.g., "1", "2"). */
+  /** The quantity of items in this format (e.g. "1", "2"). */
   qty: string;
-  /** Additional format descriptions (e.g., ["MP3", "320 kbps"]). */
+  /** The file format and the format descriptions (e.g. ["MP3", "EP"]). */
   desc: string[];
   /** Free-text description for the format. */
   text: string;
@@ -103,7 +106,7 @@ export interface DiscogsLabel {
  * Represents a track formatted specifically for Discogs ingestion.
  */
 export interface DiscogsTrack {
-  /** The track's position code (e.g., "1", "A1"). */
+  /** The track's position code (e.g. "1", "A1"). */
   pos: string;
   /** The main artists credited for this track. */
   artists: ArtistCredit[];
@@ -137,7 +140,7 @@ export interface DiscogsPayloadData {
   format: DiscogsFormat[];
   /** The tracks included in the release. */
   tracks: DiscogsTrack[];
-  /** Release notes (e.g., store URLs, context). */
+  /** Release notes (e.g. store URLs, context). */
   notes: string;
   /** Submission notes (context for the submission). */
   submissionNotes: string;
@@ -167,7 +170,7 @@ export interface ReleaseData {
   released: string | null;
   /** The parsed tracks. */
   tracks: TrackData[];
-  /** Release notes (e.g., store URLs, context). */
+  /** Release notes (e.g. store URLs, context). */
   notes?: string;
   /** Submission notes (context for the submission). */
   submissionNotes?: string;
@@ -177,9 +180,9 @@ export interface ReleaseData {
  * Options configuring how the Discogs payload is built.
  */
 export interface BuildPayloadOptions {
-  /** The chosen audio format (e.g., "MP3", "WAV"). */
+  /** The chosen audio format (e.g. "MP3", "WAV"). */
   format?: string;
-  /** Manually selected format descriptions (e.g., ["Deluxe Edition", "EP"]). */
+  /** Manually selected format descriptions (e.g. ["Deluxe Edition", "EP"]). */
   descriptions?: string[];
   /** Custom free-text for the format (e.g. "320 kbps", "Remastered"). */
   formatText?: string;

@@ -9,18 +9,19 @@ export interface RenderOptions {
 }
 
 /**
- * Renders a <template> element into live DOM using declarative directives.
+ * Renders an HTML template into live DOM using declarative directives.
  *
  * Supported directives:
- *   • data-loop="items"   – repeats element for each entry in data.items or object maps
- *   • data-if="expr"      – conditionally render elements based on boolean expressions
- *   • data-text="path"    – sets element textContent from data.path
- *   • data-value="path"   – sets the value of an input/textarea/select from data.path
- *   • data-attr="src:path"– sets HTML attributes (e.g., src, href, alt) from data.path
- *   • data-unwrap         – replaces the element with its children
- *   • <var>path</var>     – text placeholders resolved from data, including within loops
+ * - `data-loop="path"` - repeats the element for each item of an array; the item gives the paths
+ *   inside it, next to `_value`, `_index`, `_first`, and `_last`
+ * - `data-if="path"` - keeps the element only for a truthy value; a leading `!` negates it
+ * - `data-text="path"` - sets the text content of the element
+ * - `data-value="path"` - sets the value of an input, textarea, or select
+ * - `data-attr="src:path"` - sets HTML attributes (e.g. `src`, `href`, `alt`), separated by `|`
+ * - `data-unwrap` - replaces the element with its children
+ * - `<var>path</var>` - is replaced with the value as text
  *
- * @param template - The <template> node or HTML string to instantiate.
+ * @param template - The HTML of the template.
  * @param data - Arbitrary data object for binding.
  * @param domElement - Insertion point in the live DOM.
  * @param options - Optional parameters.
@@ -28,26 +29,17 @@ export interface RenderOptions {
  *
  * @example
  * ```typescript
- * const template = '<div>Hello <var>name</var>!</div>';
- * renderTemplate(template, { name: 'World' }, document.body);
+ * renderTemplate('<div>Hello <var>name</var>!</div>', { name: 'World' }, document.body);
  * ```
  */
-export function renderTemplate(template: HTMLTemplateElement | string, data: any, domElement: HTMLElement, { replace = false }: RenderOptions = {}): void {
-  // Optionally clear existing content
+export function renderTemplate(template: string, data: unknown, domElement: HTMLElement, { replace = false }: RenderOptions = {}): void {
   if (replace) {
     domElement.textContent = '';
   }
 
-  let templateElement: HTMLTemplateElement;
+  const templateElement = document.createElement('template');
 
-  if (typeof template === 'string') {
-    templateElement = document.createElement('template');
-
-    templateElement.innerHTML = template;
-  }
-  else {
-    templateElement = template;
-  }
+  templateElement.innerHTML = template;
 
   const fragment = templateElement.content.cloneNode(true) as DocumentFragment;
 
@@ -63,7 +55,7 @@ export function renderTemplate(template: HTMLTemplateElement | string, data: any
  * @param rawPath - The path from the directive.
  * @returns The value as text, empty when it is missing.
  */
-function resolveText(context: any, rawPath: string): string {
+function resolveText(context: unknown, rawPath: string): string {
   const path = rawPath.trim();
   const value = path === ''
     ? (context && typeof context === 'object' && '_value' in context ? context._value : context)
@@ -89,7 +81,7 @@ function isWrapper(element: HTMLElement): boolean {
  * @param element - The wrapper to unwrap.
  * @param context - Current data context.
  */
-function unwrap(element: HTMLElement, context: any): void {
+function unwrap(element: HTMLElement, context: unknown): void {
   const children = Array.from(element.childNodes);
 
   if (element.parentElement) {
@@ -103,13 +95,13 @@ function unwrap(element: HTMLElement, context: any): void {
 }
 
 /**
- * Processes data-if directive.
+ * Processes the `data-if` directive.
  *
- * @param element - The element to check for data-if.
+ * @param element - The element to check for `data-if`.
  * @param context - Current data context.
  * @returns True if the element was removed or unwrapped.
  */
-function processIf(element: HTMLElement, context: any): boolean {
+function processIf(element: HTMLElement, context: unknown): boolean {
   if (!element.dataset.if) {
     return false;
   }
@@ -137,25 +129,37 @@ function processIf(element: HTMLElement, context: any): boolean {
 }
 
 /**
- * Processes data-loop directive.
+ * Processes the `data-loop` directive.
  *
  * @param element - The element to repeat.
  * @param context - Current data context.
  * @returns True if the element had the directive: the original is then replaced by its copies.
+ * @throws When the value is neither an array nor missing.
  */
-function processLoop(element: HTMLElement, context: any): boolean {
+function processLoop(element: HTMLElement, context: unknown): boolean {
   if (!element.dataset.loop) {
     return false;
   }
 
-  const loopExpression = element.dataset.loop;
-  const source = getValueByPath(context, loopExpression);
-  const processItem = (itemContext: any) => {
+  const loopPath = element.dataset.loop;
+  const items = getValueByPath(context, loopPath) ?? [];
+
+  if (!Array.isArray(items)) {
+    throw new TypeError(`Data for "${loopPath}" must be an array`);
+  }
+
+  items.forEach((item: unknown, index) => {
     const clone = element.cloneNode(true) as HTMLElement;
 
     clone.removeAttribute('data-loop');
 
-    walk(clone, itemContext);
+    walk(clone, {
+      _value: item,
+      ...(item && typeof item === 'object' ? item : {}),
+      _index: index,
+      _first: index === 0,
+      _last: index === items.length - 1,
+    });
 
     if (isWrapper(element)) {
       element.before(...Array.from(clone.childNodes));
@@ -163,42 +167,7 @@ function processLoop(element: HTMLElement, context: any): boolean {
     else {
       element.before(clone);
     }
-  };
-
-  if (Array.isArray(source)) {
-    const length = source.length;
-
-    for (let index = 0; index < length; index++) {
-      const item = source[index];
-      const baseContext = (item && typeof item === 'object') ? { ...item } : { _value: item };
-      const itemContext = {
-        _value: item,
-        ...baseContext,
-        _index: index,
-        _first: index === 0,
-        _last: index === length - 1,
-      };
-
-      processItem(itemContext);
-    }
-  }
-  else if (source && typeof source === 'object') {
-    const entries = Object.entries(source);
-
-    for (let index = 0; index < entries.length; index++) {
-      const [key, value] = entries[index];
-      const itemContext = Array.isArray(value)
-        ? { _key: key, _value: value, _index: index }
-        : (value && typeof value === 'object'
-            ? { _value: value, ...value, _key: key, _index: index }
-            : { _key: key, _value: value, _index: index });
-
-      processItem(itemContext);
-    }
-  }
-  else if (source != null) {
-    throw new TypeError(`data for "${loopExpression}" must be array or object`);
-  }
+  });
 
   element.remove();
 
@@ -206,12 +175,12 @@ function processLoop(element: HTMLElement, context: any): boolean {
 }
 
 /**
- * Processes data-attr directive.
+ * Processes the `data-attr` directive.
  *
  * @param element - The element to apply attributes to.
  * @param context - Current data context.
  */
-function processAttr(element: HTMLElement, context: any): void {
+function processAttr(element: HTMLElement, context: unknown): void {
   if (!element.dataset.attr) {
     return;
   }
@@ -238,12 +207,12 @@ function processAttr(element: HTMLElement, context: any): void {
 }
 
 /**
- * Processes data-text directive.
+ * Processes the `data-text` directive.
  *
  * @param element - The element to set text content for.
  * @param context - Current data context.
  */
-function processText(element: HTMLElement, context: any): void {
+function processText(element: HTMLElement, context: unknown): void {
   if (element.dataset.text == null) {
     return;
   }
@@ -254,13 +223,13 @@ function processText(element: HTMLElement, context: any): void {
 }
 
 /**
- * Processes the data-value directive by assigning the resolved value to the form element's
+ * Processes the `data-value` directive by assigning the resolved value to the form element's
  * `value` property (for `<input>`, `<textarea>`, and `<select>`).
  *
  * @param element - The element to set the value on.
  * @param context - Current data context.
  */
-function processValue(element: HTMLElement, context: any): void {
+function processValue(element: HTMLElement, context: unknown): void {
   // `data-value` is a form-field directive only. Other elements (e.g. a custom-select list item
   // storing its option value in a `data-value` attribute via `data-attr`) must keep the attribute.
   const isFormField = element instanceof HTMLInputElement
@@ -277,13 +246,13 @@ function processValue(element: HTMLElement, context: any): void {
 }
 
 /**
- * Processes <var> placeholders and data-unwrap.
+ * Processes `<var>` placeholders and `data-unwrap`.
  *
  * @param element - The element to process as a placeholder or unwrap.
  * @param context - Current data context.
  * @returns True if the element was replaced or unwrapped.
  */
-function processVar(element: HTMLElement, context: any): boolean {
+function processVar(element: HTMLElement, context: unknown): boolean {
   if (element.tagName === 'VAR' && !element.firstElementChild) {
     element.replaceWith(document.createTextNode(resolveText(context, element.textContent ?? '')));
 
@@ -305,7 +274,7 @@ function processVar(element: HTMLElement, context: any): boolean {
  * @param node - The node to walk.
  * @param context - Current data context.
  */
-function walk(node: Node, context: any): void {
+function walk(node: Node, context: unknown): void {
   if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
     for (const child of Array.from(node.childNodes)) {
       walk(child, context);
@@ -323,7 +292,7 @@ function walk(node: Node, context: any): void {
   if (node.nodeType === Node.ELEMENT_NODE) {
     const element = node as HTMLElement;
 
-    // Ordered processors: Control flow first, then decorators, then placeholders/unwrapping
+    // Control flow goes first: a removed or repeated element needs no other processing here
     if (processIf(element, context) || processLoop(element, context)) {
       return;
     }
@@ -336,7 +305,6 @@ function walk(node: Node, context: any): void {
       return;
     }
 
-    // Normal element -> recurse into its children
     for (const child of Array.from(element.childNodes)) {
       walk(child, context);
     }

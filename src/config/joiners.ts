@@ -23,8 +23,8 @@ export const ARTIST_JOINERS = [
   'Meets',
 ];
 
-/** Pre-compiled global regular expression for detecting artist joiners. */
+/** Matches a joiner between two artists. */
 export const joinerPattern = buildJoinerPattern(ARTIST_JOINERS);
 
-/** Pre-compiled global regular expression for detecting Oxford comma variations. */
+/** Matches a joiner with an Oxford comma in front: ", &". */
 export const oxfordPattern = buildOxfordPattern(ARTIST_JOINERS);

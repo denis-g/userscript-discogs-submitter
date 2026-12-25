@@ -1,15 +1,15 @@
 /**
- * Normalizes duration strings or numbers (e.g., seconds, HH:MM:SS, or ISO 8601)
- * into a standard MM:SS or HH:MM:SS format.
+ * Normalizes duration strings or numbers (e.g. seconds, HH:MM:SS, or ISO 8601)
+ * into the M:SS or H:MM:SS format.
  *
  * @param rawDuration - The raw duration value scraped from the store.
  * @returns The normalized duration string, or an empty string if input is falsy.
  *
  * @example
  * ```typescript
- * console.log(normalizeDuration(326)); // "5:26"
- * console.log(normalizeDuration("00:01:01")); // "1:01"
- * console.log(normalizeDuration("P00H03M10S")); // "3:10"
+ * console.log(normalizeDuration(326)); // '5:26'
+ * console.log(normalizeDuration('00:01:01')); // '1:01'
+ * console.log(normalizeDuration('P00H03M10S')); // '3:10'
  * ```
  */
 export function normalizeDuration(rawDuration: string | number | null | undefined): string {
@@ -18,7 +18,7 @@ export function normalizeDuration(rawDuration: string | number | null | undefine
   }
 
   const trimmed = String(rawDuration).trim();
-  // ISO 8601 duration (ex. P00H03M10S, PT3M10S, PT45S) - Bandcamp JSON-LD, schema.org
+  // ISO 8601 duration (e.g. P00H03M10S, PT3M10S, PT45S) - Bandcamp JSON-LD, schema.org
   const isoMatch = trimmed.match(/^PT?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
 
   if (isoMatch && (isoMatch[1] || isoMatch[2] || isoMatch[3])) {
@@ -30,7 +30,7 @@ export function normalizeDuration(rawDuration: string | number | null | undefine
     return normalizeDuration(totalSeconds);
   }
 
-  // Seconds based (ex. 326 or 397.24) - Bandcamp, Juno Download, 7digital
+  // Seconds (e.g. 326 or 397.24) - Bandcamp, Juno Download, 7digital
   if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
     const totalSeconds = Math.round(Number.parseFloat(trimmed));
     const hours = Math.floor(totalSeconds / 3600);
@@ -42,25 +42,21 @@ export function normalizeDuration(rawDuration: string | number | null | undefine
       timeParts.unshift(String(hours));
     }
     else {
-      // Remove leading zero from minutes if no hours (e.g., "05:23" -> "5:23")
+      // The first part has no leading zero: "5:23", not "05:23"
       timeParts[0] = Number.parseInt(timeParts[0], 10).toString();
     }
 
     return timeParts.join(':');
   }
 
-  // Standard HMS/MS based (ex. 01:23 or 01:23:45) - Qobuz
-  const hmsMatch = trimmed.match(/^(?:\d+:)?\d{1,2}:\d{2}$/);
-
-  if (hmsMatch) {
+  // Minutes or hours in front (e.g. 01:23 or 01:23:45) - Qobuz
+  if (/^(?:\d+:)?\d{1,2}:\d{2}$/.test(trimmed)) {
     const parts = trimmed.split(':').map(part => part.padStart(2, '0'));
 
-    // If HH is 00, remove it
     if (parts.length === 3 && Number.parseInt(parts[0], 10) === 0) {
       parts.shift();
     }
 
-    // Remove leading zero from first segment (H or M)
     parts[0] = Number.parseInt(parts[0], 10).toString();
 
     return parts.join(':');

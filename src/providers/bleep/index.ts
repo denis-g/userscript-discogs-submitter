@@ -7,9 +7,11 @@ import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
 import { matchUrls } from '@/utils/url';
 
+/** The block of the page with the data of the release. */
+const DETAILS_SELECTOR = '.product-page .product-details';
+
 /**
  * Adapter configuration for the Bleep digital store.
- * @type {StoreAdapter}
  */
 export const bleep: StoreAdapter = {
   id: 'bleep',
@@ -21,22 +23,22 @@ export const bleep: StoreAdapter = {
     formats: ['WAV', 'FLAC', 'MP3'],
   },
   parse: async () => {
-    const albumMainArtistsRaw = getManyTextFromTags('.product-page .product-details .main-artists a');
+    const albumMainArtistsRaw = getManyTextFromTags(`${DETAILS_SELECTOR} .main-artists a`);
     const albumMainArtistsSource = albumMainArtistsRaw.length > 0
       ? albumMainArtistsRaw
-      : getTextFromTag('.product-page .product-details .artist a');
+      : getTextFromTag(`${DETAILS_SELECTOR} .artist a`);
     const pageCover = getTextFromTag('.product-page .main-product-image img', null, 'src');
     // The image server keeps three sizes: `/r/s/`, `/r/g/` (on the page) and `/r/b/`. An archived
-    // address does not match: the archive may hold only the size of the page.
+    // address does not match: the archive may hold only the size of the page
     const sizePattern = /^(https:\/\/[^/]+\/r\/)[a-z](?=\/)/;
     const smallCover = pageCover?.replace(sizePattern, '$1s') ?? null;
     const albumCover = pageCover?.replace(sizePattern, '$1b') ?? null;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumArtists = normalizeMainArtists(albumMainArtistsSource, albumExtraArtists);
-    const albumTitle = normalizeAlbumTitle(getTextFromTag('.product-page .product-details .release-title'), albumExtraArtists);
-    const albumLabel = getTextFromTag('.product-page .product-details .label');
-    const labelNumber = getTextFromTag('.product-page .product-details .catalogue-number');
-    const albumReleased = normalizeReleaseDate(getTextFromTag('.product-page .product-details .product-release-date'));
+    const albumTitle = normalizeAlbumTitle(getTextFromTag(`${DETAILS_SELECTOR} .release-title`), albumExtraArtists);
+    const albumLabel = getTextFromTag(`${DETAILS_SELECTOR} .label`);
+    const labelNumber = getTextFromTag(`${DETAILS_SELECTOR} .catalogue-number`);
+    const albumReleased = normalizeReleaseDate(getTextFromTag(`${DETAILS_SELECTOR} .product-release-date`));
     const albumTracks = Array.from(document.querySelectorAll('.track-list > li')).map((track: Element, index: number) => {
       const featuredArtistAnchors = new Set<Element>(track.querySelectorAll('.track-featured-artists a'));
       const mainArtistAnchors = new Set<Element>([
@@ -56,7 +58,6 @@ export const bleep: StoreAdapter = {
       const trackTitle = normalizeTitle(getTextFromTag('.track-name [itemprop="name"]', track), trackExtraArtists);
       const trackDuration = normalizeDuration(getTextFromTag('.track-duration', track));
 
-      // Handle featured artists
       if (trackFeaturedArtists.length > 0) {
         normalizeArtists(trackFeaturedArtists).forEach((artist) => {
           if (!trackExtraArtists.some(extraArtist => extraArtist.name === artist.name && extraArtist.role === 'Featuring')) {
@@ -73,9 +74,9 @@ export const bleep: StoreAdapter = {
         duration: trackDuration,
       };
     });
-    const featuredArtists = getManyTextFromTags('.product-page .product-details .featured-artists a');
+    const featuredArtists = getManyTextFromTags(`${DETAILS_SELECTOR} .featured-artists a`);
 
-    if (featuredArtists?.length) {
+    if (featuredArtists.length > 0) {
       normalizeArtists(featuredArtists).forEach((artist) => {
         if (!albumExtraArtists.some(extraArtist => extraArtist.name === artist.name && extraArtist.role === 'Featuring')) {
           albumExtraArtists.push({ ...artist, role: 'Featuring' });

@@ -70,7 +70,7 @@ describe('extractFormatFromTitle', () => {
     expect(extractFormatFromTitle('album title (ep)')).toContain('EP');
   });
 
-  it('does not pre-select formats with empty keyword lists (e.g., Mini-Album)', () => {
+  it('does not pre-select formats with empty keyword lists (e.g. Mini-Album)', () => {
     expect(extractFormatFromTitle('Album Title (Mini-Album)')).not.toContain('Mini-Album');
   });
 });

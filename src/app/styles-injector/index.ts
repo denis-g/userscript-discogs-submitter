@@ -5,7 +5,7 @@ import { injectStyle } from '@/utils/dom';
  * Aggregated CSS payload built from every file in `src/assets/styles/`. Auto-discovered via
  * `import.meta.glob` and concatenated in the alphabetical order Vite returns the keys in.
  * Cascade order is encoded in the numeric filename prefix (`10-reset.css`, `20-variables.css`,
- * `30-inputs.css`, `40-buttons.css`) — foundation first, components after — so reset/variables
+ * `30-inputs.css`, `40-buttons.css`): foundation first, components after, so reset/variables
  * always land before any component rules. Add a new stylesheet by picking an unused number in
  * the right band; no wiring change needed here.
  */

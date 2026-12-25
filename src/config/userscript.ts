@@ -3,9 +3,12 @@ import { bugs, funding, homepage, name, version } from '~/package.json' with { t
 // Safely access GM_info from global scope to avoid vite-plugin-monkey client side-effects in Vitest
 const info = typeof GM_info !== 'undefined' ? GM_info : null;
 
+/** Goes in front of every message the script writes to the console. */
+export const LOG_PREFIX = '[Discogs Submitter]';
+
 /**
- * Centralized userscript metadata retrieved from the GM_info global.
- * Provides a single source of truth for script ID, name, version, and links.
+ * Metadata of the userscript: its ID, name, version, and links.
+ * Read from the `GM_info` global, or from `package.json` when there is none (in tests).
  */
 export const USERSCRIPT = {
   ID: info?.script?.namespace || 'discogs-submitter',

@@ -1,33 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { getValueByPath, setValueByPath } from '../object';
+import { cloneDeep, getValueByPath, setValueByPath } from '../object';
 
 describe('object utils', () => {
   describe('getValueByPath', () => {
-    it('should resolve a simple path', () => {
+    it('resolves a simple path', () => {
       const object = { a: 1 };
 
       expect(getValueByPath(object, 'a')).toBe(1);
     });
 
-    it('should resolve a nested path', () => {
+    it('resolves a nested path', () => {
       const object = { a: { b: { c: 3 } } };
 
       expect(getValueByPath(object, 'a.b.c')).toBe(3);
     });
 
-    it('should resolve array elements', () => {
+    it('resolves array elements', () => {
       const object = { a: [{ b: 1 }, { b: 2 }] };
 
       expect(getValueByPath(object, 'a.1.b')).toBe(2);
     });
 
-    it('should return undefined for non-existent path', () => {
+    it('returns undefined for a missing path', () => {
       const object = { a: 1 };
 
       expect(getValueByPath(object, 'b.c')).toBeUndefined();
     });
 
-    it('should return the object if path is empty', () => {
+    it('returns the object if the path is empty', () => {
       const object = { a: 1 };
 
       expect(getValueByPath(object, '')).toEqual(object);
@@ -35,39 +35,52 @@ describe('object utils', () => {
   });
 
   describe('setValueByPath', () => {
-    it('should set a simple value', () => {
-      const object: any = {};
+    it('sets a simple value', () => {
+      const object = {};
 
       setValueByPath(object, 'a', 1);
-      expect(object.a).toBe(1);
+      expect(object).toEqual({ a: 1 });
     });
 
-    it('should set a nested value', () => {
-      const object: any = {};
+    it('sets a nested value', () => {
+      const object = {};
 
       setValueByPath(object, 'a.b.c', 3);
-      expect(object.a.b.c).toBe(3);
+      expect(object).toEqual({ a: { b: { c: 3 } } });
     });
 
-    it('should create arrays for numeric keys', () => {
-      const object: any = {};
+    it('creates arrays for numeric keys', () => {
+      const object = {};
 
       setValueByPath(object, 'a.0.b', 1);
-      expect(Array.isArray(object.a)).toBe(true);
-      expect(object.a[0].b).toBe(1);
+      expect(object).toEqual({ a: [{ b: 1 }] });
     });
 
-    it('should not throw on empty path', () => {
+    it('leaves the object alone if the path is empty', () => {
       const object = {};
 
       expect(() => setValueByPath(object, '', 1)).not.toThrow();
+      expect(object).toEqual({});
     });
 
-    it('should prevent prototype pollution', () => {
-      const object: any = {};
+    it('prevents prototype pollution', () => {
+      setValueByPath({}, '__proto__.polluted', true);
+      expect(Object.prototype).not.toHaveProperty('polluted');
+    });
+  });
 
-      setValueByPath(object, '__proto__.polluted', true);
-      expect((Object.prototype as any).polluted).toBeUndefined();
+  describe('cloneDeep', () => {
+    it('gives each track its own copy of an array they shared', () => {
+      const artists = [{ name: 'Artist Name' }];
+      const release = { tracks: [{ artists }, { artists }] };
+      const copy = cloneDeep(release);
+
+      expect(copy).toEqual(release);
+
+      copy.tracks[0].artists[0].name = 'Artist One';
+
+      expect(copy.tracks[1].artists[0].name).toBe('Artist Name');
+      expect(artists[0].name).toBe('Artist Name');
     });
   });
 });

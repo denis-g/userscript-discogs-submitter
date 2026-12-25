@@ -12,7 +12,6 @@ export const TITLE_FORMAT: Record<string, string[]> = {
   'EP': [
     'EP',
     'E.P',
-    'E.P.',
     'E-P',
     'Extended Play',
   ],
@@ -73,14 +72,5 @@ export const TITLE_FORMAT: Record<string, string[]> = {
  */
 export const RELEASE_TYPES = Object.keys(TITLE_FORMAT);
 
-/**
- * Strict list of accepted audio file formats for Discogs submission.
- */
-export const FILE_FORMATS = [
-  'WAV',
-  'FLAC',
-  'MP3',
-  'AIFF',
-  'ALAC',
-  'DSF',
-];
+/** The file format of a release until the user picks another one. */
+export const DEFAULT_FILE_FORMAT = 'WAV';

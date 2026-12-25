@@ -14,11 +14,6 @@ describe('dom utilities', () => {
       expect(getTextFromTag('meta[property="og:title"]', document, 'content')).toBe('Expected Title');
     });
 
-    it('preserves newlines when keepNewlines is true', () => {
-      document.body.innerHTML = '<div id="test">Line 1<br>Line 2</div>';
-      expect(getTextFromTag('#test', document, '', true)).toBe('Line 1\nLine 2');
-    });
-
     it('returns null for missing element', () => {
       document.body.innerHTML = '<div></div>';
       expect(getTextFromTag('.missing')).toBeNull();
@@ -26,20 +21,20 @@ describe('dom utilities', () => {
 
     it('handles parent context correctly', () => {
       document.body.innerHTML = `
-        <div id="p1"><span class="c">V1</span></div>
-        <div id="p2"><span class="c">V2</span></div>
+        <div id="first"><span class="c">V1</span></div>
+        <div id="second"><span class="c">V2</span></div>
       `;
 
-      const p1 = document.getElementById('p1');
-      const p2 = document.getElementById('p2');
+      const firstParent = document.getElementById('first');
+      const secondParent = document.getElementById('second');
 
-      expect(getTextFromTag('.c', p1)).toBe('V1');
-      expect(getTextFromTag('.c', p2)).toBe('V2');
+      expect(getTextFromTag('.c', firstParent)).toBe('V1');
+      expect(getTextFromTag('.c', secondParent)).toBe('V2');
     });
 
-    it('handles keepNewlines and visible together', () => {
-      document.body.innerHTML = '<div id="combined">Line 1<br><span style="display: none;">Hidden</span>Line 2</div>';
-      expect(getTextFromTag('#combined', document, '', true, true)).toBe('Line 1\nLine 2');
+    it('extracts only the direct text when visible is true', () => {
+      document.body.innerHTML = '<div id="combined">Track Title <span style="display: none;">Hidden</span>(Remix)</div>';
+      expect(getTextFromTag('#combined', document, '', true)).toBe('Track Title (Remix)');
     });
   });
 

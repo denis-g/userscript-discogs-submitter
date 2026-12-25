@@ -11,7 +11,7 @@ import { mountSvgSprite } from './svg-sprite';
  * Top-level userscript controller. Composes the widget, the inject button and the SPA observer;
  * drives the bootstrap lifecycle and reacts to host-page changes.
  *
- * Not to be confused with `Widget` — `App` is the page-level integration layer, `Widget` is
+ * Not to be confused with `Widget`: `App` is the page-level integration layer, `Widget` is
  * the floating popup it manages.
  *
  * @example
@@ -20,16 +20,11 @@ import { mountSvgSprite } from './svg-sprite';
  * ```
  */
 export class App {
-  private position: 'left' | 'right' = 'right';
   private readonly injectButton = new InjectButton();
   private readonly widget = new Widget({
     onOpen: () => this.injectButton.setHidden(true),
     onClose: () => this.injectButton.setHidden(false),
-    onPositionChange: (side) => {
-      this.position = side;
-
-      this.injectButton.setPosition(side);
-    },
+    onPositionChange: side => this.injectButton.setPosition(side),
   });
 
   private readonly observer = new SpaObserver();
@@ -49,7 +44,7 @@ export class App {
     mountSvgSprite();
     this.widget.init();
 
-    this.injectButton.setPosition(this.position);
+    this.injectButton.setPosition('right');
 
     this.bindEvents();
 
@@ -62,7 +57,7 @@ export class App {
   }
 
   /**
-   * Wires the inject button click — opens the widget for the currently-detected store.
+   * Wires the inject button: it opens the widget for the currently-detected store.
    */
   private bindEvents(): void {
     bindActivation(this.injectButton.element, () => {
@@ -106,7 +101,7 @@ export class App {
   }
 
   /**
-   * Reacts to an SPA URL change — resets the widget and removes the inject button so the next
+   * Reacts to an SPA URL change: resets the widget and removes the inject button so the next
    * `refreshInjection` re-evaluates the new page from scratch.
    */
   private handleUrlChange(): void {

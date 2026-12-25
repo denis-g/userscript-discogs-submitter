@@ -1,14 +1,20 @@
+import { LOG_PREFIX } from '@/config';
+
+/** Retries of a failed request, unless the caller gives another number. */
+const DEFAULT_RETRIES = 2;
+/** Milliseconds a request may take, unless the caller gives another limit. */
+const DEFAULT_TIMEOUT_MS = 15000;
+
 /**
- * Wrapper for `GM_xmlhttpRequest` that provides a Promise-based API for cross-origin network fetching.
- * Includes built-in configurable retries and timeout handling.
+ * Wraps `GM_xmlhttpRequest` in a Promise-based API for cross-origin requests, with retries and a timeout.
  *
  * Cookies are partitioned by the current top-level site by default. Pass `cookiePartition: undefined`
  * for requests that rely on the user's regular (unpartitioned) session on the target site.
  *
  * @template T - The expected response data type.
  * @param options - The native Tampermonkey request configuration object.
- * @param retries - Number of automatic retry attempts before failing (default: 2).
- * @param timeout - Request timeout threshold in milliseconds (default: 15000).
+ * @param retries - Number of automatic retry attempts before failing. Pass 0 for a request that creates something.
+ * @param timeout - Request timeout threshold in milliseconds.
  * @returns A promise resolving to the final HTTP response data.
  * @throws {Error} When network fails, status is not 2xx, or request times out after all retries are exhausted.
  *
@@ -29,7 +35,7 @@
  * });
  * ```
  */
-export function networkRequest<T = unknown>(options: Tampermonkey.Request, retries = 2, timeout = 15000): Promise<T> {
+export function networkRequest<T = unknown>(options: Tampermonkey.Request, retries = DEFAULT_RETRIES, timeout = DEFAULT_TIMEOUT_MS): Promise<T> {
   const attempt = (currentTry: number): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const config: Tampermonkey.Request = {
@@ -38,39 +44,35 @@ export function networkRequest<T = unknown>(options: Tampermonkey.Request, retri
         anonymous: false,
         fetch: false,
         cookiePartition: {
-          // Cloudflare may add cookie with domain equal to top-level site.
-          // To avoid blocking, we need to set cookie partition to top-level site.
+          // Cloudflare may set its cookie for the top-level site and blocks a request without it
           topLevelSite: unsafeWindow.location.origin,
         },
         ...options,
         onload: (response) => {
           if (response.status >= 200 && response.status < 300) {
-            if (config.responseType === 'json') {
-              resolve(response.response as T);
-            }
-            else {
-              resolve((!config.responseType || (config.responseType as string) === 'text' ? response.responseText : response.response) as T);
-            }
+            const isText = !config.responseType || (config.responseType as string) === 'text';
+
+            resolve((isText ? response.responseText : response.response) as T);
           }
           else {
             reject(new Error(`HTTP Error: ${response.status} ${response.statusText || ''}`.trim()));
           }
         },
         onerror: (response) => {
-          reject(new Error(`Network Error: ${response.status} ${response.statusText || ''}`.trim() || 'Connection failed'));
+          reject(new Error(`Network Error: ${response.status} ${response.statusText || ''}`.trim()));
         },
         ontimeout: () => reject(new Error('Request timed out')),
       };
 
       if (!config.cookiePartition) {
-        // Drop the key entirely so the userscript manager never sees an explicit `undefined`.
+        // The userscript manager must not see an explicit `undefined`
         delete config.cookiePartition;
       }
 
       GM_xmlhttpRequest(config);
     }).catch((error) => {
       if (currentTry < retries) {
-        console.warn(`[Discogs Submitter] Request failed (${error.message}). Retrying... (${currentTry + 1}/${retries})`);
+        console.warn(`${LOG_PREFIX} Request failed (${error.message}). Retrying... (${currentTry + 1}/${retries})`);
 
         return attempt(currentTry + 1);
       }

@@ -1,8 +1,6 @@
-/**
- * Internal list of word abbreviations that bypass capitalization formatting.
- */
-const IGNORE_CAPITALIZATION = [
-  // abbreviations
+/** Words written in capitals, whatever casing the store gives them. Listed in upper case, without dots. */
+export const UPPERCASE_WORDS = new Set([
+  // Abbreviations
   'FM',
   'VHS',
   'VIP',
@@ -16,7 +14,7 @@ const IGNORE_CAPITALIZATION = [
   'BBQ',
   'MK',
   'TV',
-  // roman numerals
+  // Roman numerals
   'I',
   'II',
   'III',
@@ -37,36 +35,27 @@ const IGNORE_CAPITALIZATION = [
   'XVIII',
   'XIX',
   'MMC',
-  // music
+  // Music
   'DJ',
   'MC',
   'EP',
   'LP',
-  // formats
+  // Formats
   'CD',
   'DVD',
   'HD',
   'MP3',
   'DAT',
-  // organizations
+  // Organizations
   'NASA',
   'FBI',
   'CIA',
   'KGB',
   'MI6',
-  // countries
+  // Countries
   'UK',
   'USA',
   'USSR',
   'GDR',
   'DDR',
-];
-
-/**
- * Pre-calculated map for O(1) abbreviation lookups during capitalization parsing.
- */
-export const ignoreCapitalizationMap = new Map<string, string>();
-
-IGNORE_CAPITALIZATION.forEach((word) => {
-  ignoreCapitalizationMap.set(word.replace(/\./g, '').toUpperCase(), word);
-});
+]);

@@ -11,6 +11,12 @@ const MP3_FORMAT_TEXT = '320 kbps';
  * @param format - The selected file format.
  * @param formatText - The current free-text.
  * @returns The free-text to show and submit.
+ *
+ * @example
+ * ```typescript
+ * console.log(resolveFormatText('MP3')); // '320 kbps'
+ * console.log(resolveFormatText('WAV', '320 kbps')); // ''
+ * ```
  */
 export function resolveFormatText(format: string | null, formatText = ''): string {
   if (format === 'MP3') {
@@ -22,10 +28,15 @@ export function resolveFormatText(format: string | null, formatText = ''): strin
 
 /**
  * Extracts Discogs format descriptions from a release title based on configurable keywords.
- * Handles variations like "(EP)", "Album Name EP", or "Title (2019, EP, Remastered)".
+ * Handles variations like "(EP)", "Album Title EP", or "Album Title (2019, EP, Remastered)".
  *
  * @param title - The release title to scan.
  * @returns Array of unique Discogs format descriptions.
+ *
+ * @example
+ * ```typescript
+ * console.log(extractFormatFromTitle('Album Title (2019, EP, Remastered)')); // ['EP', 'Remastered']
+ * ```
  */
 export function extractFormatFromTitle(title: string | null | undefined): string[] {
   if (!title) {
@@ -39,7 +50,6 @@ export function extractFormatFromTitle(title: string | null | undefined): string
       continue;
     }
 
-    // Escape special characters in keywords and join them with OR
     const escapedKeywords = keywords.map(keyword => escapeRegExp(keyword));
     const pattern = `\\b(?:${escapedKeywords.join('|')})\\b`;
     const regex = new RegExp(pattern, 'i');

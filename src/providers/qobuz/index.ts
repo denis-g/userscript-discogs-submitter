@@ -1,4 +1,6 @@
+import type { QobuzProduct } from './types';
 import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
+import { LOG_PREFIX, VARIOUS_ARTIST_NAME } from '@/config';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeDuration } from '@/domain/normalizers/duration';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
@@ -7,9 +9,12 @@ import { matchUrls } from '@/utils/url';
 
 /**
  * Checks whether the row of a track names only its remixers.
+ *
+ * @param track - The parsed track.
+ * @returns True when every artist of the track is credited as its remixer.
  */
-function hasOnlyRemixers({ artists, extraartists }: TrackData): boolean {
-  return artists.every(({ name }) => extraartists.some(credit => credit.role === 'Remix' && credit.name.toLowerCase() === name.toLowerCase()));
+function hasOnlyRemixers(track: TrackData): boolean {
+  return track.artists.every(({ name }) => track.extraartists.some(credit => credit.role === 'Remix' && credit.name.toLowerCase() === name.toLowerCase()));
 }
 
 /**
@@ -17,13 +22,13 @@ function hasOnlyRemixers({ artists, extraartists }: TrackData): boolean {
  *
  * @returns The parsed structured data or null.
  */
-async function getData(): Promise<Record<string, any> | null> {
+function getData(): QobuzProduct | null {
   const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-  let data: Record<string, any> | null = null;
+  let data: QobuzProduct | null = null;
 
   Array.from(scripts).some((script) => {
     try {
-      const jsonData = JSON.parse(script.textContent || '{}');
+      const jsonData: QobuzProduct = JSON.parse(script.textContent || '{}');
 
       if (jsonData['@type'] === 'Product') {
         data = jsonData;
@@ -41,17 +46,27 @@ async function getData(): Promise<Record<string, any> | null> {
   return data;
 }
 
-/** The rows of the tracks loaded so far. */
+/**
+ * Finds the rows of the tracks loaded so far.
+ *
+ * @returns The rows in the order of the page.
+ */
 function getTrackItems(): Element[] {
   return Array.from(document.querySelectorAll('#playerTracks > .player__item'));
 }
 
-/** The number of tracks the album has, or 0 when the page does not tell it. */
+/**
+ * Reads the number of tracks the album has.
+ *
+ * @returns The number of tracks, or 0 when the page does not tell it.
+ */
 function getTrackCount(): number {
   return Number(getTextFromTag('#playerTracks', null, 'data-nbtracks')) || 0;
 }
 
-/** Asks the page for the next tracks: with its button "See more", or its loader function when it has none. */
+/**
+ * Asks the page for the next tracks: with its button "See more", or its loader function when it has none.
+ */
 function requestMoreTracks(): void {
   const button = document.querySelector<HTMLElement>('.player-more__button');
 
@@ -59,7 +74,7 @@ function requestMoreTracks(): void {
     button.click();
   }
   else {
-    (unsafeWindow as any).infiniteScroll('/v4/ajax/album/load-tracks');
+    (unsafeWindow as typeof unsafeWindow & { infiniteScroll: (path: string) => void }).infiniteScroll('/v4/ajax/album/load-tracks');
   }
 }
 
@@ -76,7 +91,6 @@ async function waitForMoreTracks(loaded: number): Promise<void> {
 
 /**
  * Adapter configuration for the Qobuz digital store.
- * @type {StoreAdapter}
  */
 export const qobuz: StoreAdapter = {
   id: 'qobuz',
@@ -88,7 +102,7 @@ export const qobuz: StoreAdapter = {
   },
   beforeParse: async () => {
     // The page shows 50 tracks and adds 50 more per request. A failure is left to `parse`, which
-    // refuses an incomplete list.
+    // refuses an incomplete list
     try {
       let loaded = -1;
 
@@ -99,7 +113,7 @@ export const qobuz: StoreAdapter = {
       }
     }
     catch (error) {
-      console.warn('[Discogs Submitter] Qobuz did not load more tracks:', error);
+      console.warn(`${LOG_PREFIX} Qobuz did not load more tracks:`, error);
     }
   },
   parse: async () => {
@@ -109,7 +123,7 @@ export const qobuz: StoreAdapter = {
       throw new Error(`Only ${trackItems.length} of ${getTrackCount()} tracks are loaded. Click "See more" below the tracks until all are shown and try again.`);
     }
 
-    const data = await getData();
+    const data = getData();
     const smallCover = getTextFromTag('.album-cover__image', null, 'src');
     const albumCover = smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, '_max$1') || null;
     const albumExtraArtists: ArtistCredit[] = [];
@@ -140,7 +154,7 @@ export const qobuz: StoreAdapter = {
       !artists.some(({ name }) => albumArtistNames.has(toKey(name)) || title.toLowerCase().includes(name.toLowerCase())));
 
     // The row of a remix may name only the remixer
-    if (albumArtists[0]?.name !== 'Various' && !hasOtherPerformers) {
+    if (albumArtists[0]?.name !== VARIOUS_ARTIST_NAME && !hasOtherPerformers) {
       for (const track of albumTracks.filter(hasOnlyRemixers)) {
         track.artists = albumArtists;
       }

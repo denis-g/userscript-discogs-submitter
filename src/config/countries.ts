@@ -1,12 +1,14 @@
+/** The country of a release until the user picks another one. */
+export const DEFAULT_COUNTRY = 'Worldwide';
+
 /**
- * The canonical list of country names accepted by Discogs.
- * Used both for validation (is this country allowed?) and for the country `<select>` options.
+ * The country names accepted by Discogs, the options of the country `<select>`.
  *
- * Order follows Discogs' own grouping: top-level «Worldwide» first, common countries,
- * then aggregated regions, then the full country list alphabetically.
+ * The order follows Discogs: "Worldwide" first, then common countries, aggregated regions,
+ * and the full country list.
  */
 export const ALLOWED_COUNTRIES = [
-  'Worldwide',
+  DEFAULT_COUNTRY,
   'Australia',
   'Belgium',
   'Brazil',

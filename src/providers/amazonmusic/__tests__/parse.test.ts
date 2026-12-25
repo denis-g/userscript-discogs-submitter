@@ -87,10 +87,10 @@ describe('amazonmusic provider', () => {
   });
 
   it.each([
-    ['℗ 2023 © 2023 4AD Ltd', '4AD Ltd'],
-    ['℗© 2024: 3 Beat Productions', '3 Beat Productions'],
-    ['℗ 2023 © 2023 1605', '1605'],
-    ['℗© 100% Records under exclusive license from Other Records', '100% Records'],
+    ['℗ 2023 © 2023 4Label Ltd', '4Label Ltd'],
+    ['℗© 2024: 3 Label Productions', '3 Label Productions'],
+    ['℗ 2023 © 2023 1234', '1234'],
+    ['℗© 100% Label under exclusive license from Other Records', '100% Label'],
     ['℗ 2026 Label LLC. © 2026 Label LLC., under exclusive license to Other Records, a division of Group, Inc.', 'Label LLC.'],
   ])('takes the label name alone out of the copyright line: %s', async (copyright, label) => {
     document.body.innerHTML = `
@@ -102,7 +102,7 @@ describe('amazonmusic provider', () => {
     expect((await amazonmusic.parse()).label).toBe(label);
   });
 
-  it('should parse release data from HTML document', async () => {
+  it('parses an album in the previous layout', async () => {
     document.body.innerHTML = `
       <div id="main_content">
         <music-detail-header

@@ -1,4 +1,4 @@
-import { ignoreCapitalizationMap } from '@/config';
+import { UPPERCASE_WORDS } from '@/config';
 
 /**
  * Zero-width and invisible formatting characters that carry no visible content but survive a
@@ -46,8 +46,7 @@ export function cleanString(text: string | null | undefined, collapseWhitespace 
   let cleaned = text
     .replace(/&nbsp;/gi, ' ')
     .replace(INVISIBLE_CHARACTERS_PATTERN, '')
-    // Normalize any non-breaking space to a regular space (also handled by the `\s` collapse
-    // below, but done explicitly so it applies even when collapsing is disabled).
+    // Not left to the `\s` collapse below, which a caller can turn off
     .replace(/\u00A0/g, ' ')
     .replace(ELLIPSIS_PATTERN, '...')
     .replace(DASH_PATTERN, '-');
@@ -70,14 +69,14 @@ export function cleanString(text: string | null | undefined, collapseWhitespace 
  * @example
  * ```typescript
  * // Standard casing
- * console.log(capitalizeString("track name (mix)")); // "Track Name (Mix)"
+ * console.log(capitalizeString('track title (mix)')); // 'Track Title (Mix)'
+ * console.log(capitalizeString('TRACK TITLE')); // 'Track Title'
  *
  * // Preserves stylistic casing
- * console.log(capitalizeString("LIVE AT LONDON")); // "Live At London"
- * console.log(capitalizeString("McDonald's")); // "McDonald's"
+ * console.log(capitalizeString('McArtist')); // 'McArtist'
  *
- * // Handles abbreviations via ignore map
- * console.log(capitalizeString("It's an EP")); // "It's An EP"
+ * // Keeps the capitals of abbreviations
+ * console.log(capitalizeString('dj artist name')); // 'DJ Artist Name'
  * ```
  */
 export function capitalizeString(text: string | null | undefined): string {
@@ -85,27 +84,23 @@ export function capitalizeString(text: string | null | undefined): string {
     return '';
   }
 
-  let cleaned = String(text).trim();
-
-  // Replace various quote types with apostrophes
-  cleaned = cleaned.replace(/[’`´]/g, '\'');
-  // Replace parentheses with extra spaces with normal parentheses
-  cleaned = cleaned.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
-
-  return cleaned
+  return text
+    .trim()
+    .replace(/[’`´]/g, '\'')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
     .split(/(\s+|(?=\/)|(?<=\/))/)
     .map((word, index, words) => {
       if (!word || /\s+/.test(word) || word === '/') {
         return word;
       }
 
-      // The dollar sign stands for a letter: "Ty Dolla $ign", "A$AP Rocky"
+      // The dollar sign stands for a letter: "Artist $tar"
       if (/\$\p{L}/u.test(word)) {
         return word;
       }
 
-      // Match non-letter/non-number at the start and end of the word
-      // and the core word in the middle
+      // Punctuation around the word stays as it is, only the core changes its casing
       const match = word.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}](?:.*?[\p{L}\p{N}])?)([^\p{L}\p{N}]*)$/iu);
 
       if (!match) {
@@ -116,14 +111,13 @@ export function capitalizeString(text: string | null | undefined): string {
       const core = match[2];
       const suffix = match[3];
 
-      // Check if the core or suffix is an acronym (e.g., "U.S.A.")
+      // An acronym with dots, e.g. "U.S.A."
       if (/^[A-Z](?:\.[A-Z])+\.?$/i.test(core + suffix)) {
         return prefix + (core + suffix).toUpperCase();
       }
 
-      const upperCore = core.toUpperCase();
-      const upperCoreNoDots = upperCore.replace(/\./g, '');
-      // Smart check for AM/PM (time vs word)
+      const upperCoreNoDots = core.toUpperCase().replace(/\./g, '');
+      // "AM" is a time only next to a number, else it is the word "am"
       const isWordAMorPM = upperCoreNoDots === 'AM' || upperCoreNoDots === 'PM';
       const isFusedTime = /^\d+(?::\d+)?(?:AM|PM)$/.test(upperCoreNoDots);
 
@@ -131,12 +125,12 @@ export function capitalizeString(text: string | null | undefined): string {
         let isTimeContext = isFusedTime;
 
         if (!isTimeContext) {
-          const prevNonSpace = words
+          const previousWord = words
             .slice(0, index)
             .reverse()
-            .find(word => /\S/.test(word));
+            .find(previous => /\S/.test(previous));
 
-          isTimeContext = !!(prevNonSpace && /\d/.test(prevNonSpace));
+          isTimeContext = !!(previousWord && /\d/.test(previousWord));
         }
 
         if (isTimeContext) {
@@ -144,10 +138,8 @@ export function capitalizeString(text: string | null | undefined): string {
         }
       }
 
-      const exception = ignoreCapitalizationMap.get(upperCoreNoDots);
-
-      if (exception) {
-        return prefix + exception + suffix;
+      if (UPPERCASE_WORDS.has(upperCoreNoDots)) {
+        return prefix + upperCoreNoDots + suffix;
       }
 
       const hasUppercaseAfterFirst = /[^\p{L}\p{N}]*[\p{L}\p{N}].*\p{Lu}/u.test(core);
@@ -157,13 +149,7 @@ export function capitalizeString(text: string | null | undefined): string {
         return prefix + core + suffix;
       }
 
-      if (core.length > 0) {
-        const capitalizedCore = core.charAt(0).toUpperCase() + core.slice(1).toLowerCase();
-
-        return prefix + capitalizedCore + suffix;
-      }
-
-      return word;
+      return prefix + core.charAt(0).toUpperCase() + core.slice(1).toLowerCase() + suffix;
     })
     .join('');
 }
@@ -176,7 +162,7 @@ export function capitalizeString(text: string | null | undefined): string {
  *
  * @example
  * ```typescript
- * console.log(extractBpm("Track Title (156bpm)")); // 156
+ * console.log(extractBpm('Track Title (156bpm)')); // 156
  * ```
  */
 export function extractBpm(text: string | null | undefined): number | undefined {
@@ -184,11 +170,12 @@ export function extractBpm(text: string | null | undefined): number | undefined 
     return undefined;
   }
 
-  const match = text.match(/[([-]?\s*\b(\d{2,3})\s*bpm\b\s*[)\]]?/i);
+  const match = text.match(/\b(\d{2,3})\s*bpm\b/i);
 
   return match ? Number.parseInt(match[1], 10) : undefined;
 }
 
+/** HTML entities of the characters that have a meaning in HTML. */
 const HTML_ESCAPE_MAP: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -206,7 +193,7 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
  *
  * @example
  * ```typescript
- * escapeHtml('<img src=x onerror=alert(1)>'); // '&lt;img src=x onerror=alert(1)&gt;'
+ * console.log(escapeHtml('<b>Artist Name</b>')); // '&lt;b&gt;Artist Name&lt;/b&gt;'
  * ```
  */
 export function escapeHtml(text: string | null | undefined): string {
@@ -214,5 +201,5 @@ export function escapeHtml(text: string | null | undefined): string {
     return '';
   }
 
-  return String(text).replace(/[&<>"']/g, character => HTML_ESCAPE_MAP[character]);
+  return text.replace(/[&<>"']/g, character => HTML_ESCAPE_MAP[character]);
 }

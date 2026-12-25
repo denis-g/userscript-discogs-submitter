@@ -14,7 +14,7 @@ async function respond({ url }: { url: string }): Promise<unknown> {
   }
 
   if (url.includes('/tracks')) {
-    return { results: [{ name: 'Track', mix_name: '', artists: [{ name: 'Artist Name' }], length: '3:00' }] };
+    return { results: [{ name: 'Track Title', mix_name: '', artists: [{ name: 'Artist Name' }], length: '3:00' }] };
   }
 
   return {
@@ -58,7 +58,7 @@ describe('app on a page change without a reload', () => {
       await vi.advanceTimersByTimeAsync(0);
     };
 
-    await app.init();
+    app.init();
     await openWidget();
 
     expect(getShownTitle()).toBe('Album Title 111');

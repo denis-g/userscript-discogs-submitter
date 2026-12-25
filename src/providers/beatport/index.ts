@@ -1,5 +1,6 @@
 import type { BeatportArtist, BeatportRelease, BeatportReleaseData, BeatportTrack, BeatportTracksPage } from './types';
 import type { ArtistCredit, StoreAdapter } from '@/types';
+import { VARIOUS_ARTIST_NAME } from '@/config';
 import { extractExtraArtists, normalizeMainArtists, removeReleaseGuests } from '@/domain/normalizers/artists';
 import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { networkRequest } from '@/libs/network';
@@ -10,6 +11,10 @@ import { capitalizeString, cleanString } from '@/utils/string';
  * Track, artist, and label paths end with an ID too, but the API would resolve it to an unrelated release.
  */
 const RELEASE_URL_PATTERN = /^https:\/\/(?:[^/]+\.)?beatport\.com(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]+\/(\d+)\/?(?:[?#].*)?$/i;
+/** The releases of the store's API. */
+const RELEASES_API_URL = 'https://api.beatport.com/v4/catalog/releases';
+/** The width and height of the cover shown in the widget. */
+const THUMB_SIZE = '350';
 
 /**
  * Fetches required tokens and loads store metadata arrays via API endpoints.
@@ -26,7 +31,7 @@ async function getData(): Promise<BeatportReleaseData> {
   }
 
   const accessTokenResponse = await networkRequest<{ access_token: string }>({
-    url: `https://www.beatport.com/api/auth/refresh-anon-token`,
+    url: 'https://www.beatport.com/api/auth/refresh-anon-token',
     method: 'POST',
     responseType: 'json',
   });
@@ -38,7 +43,7 @@ async function getData(): Promise<BeatportReleaseData> {
 
   const [meta, tracks] = await Promise.all([
     networkRequest<BeatportRelease>({
-      url: `https://api.beatport.com/v4/catalog/releases/${releaseId}`,
+      url: `${RELEASES_API_URL}/${releaseId}`,
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
@@ -55,6 +60,7 @@ async function getData(): Promise<BeatportReleaseData> {
  *
  * @param releaseId - The ID of the release.
  * @param accessToken - The anonymous access token.
+ * @returns The tracks of all pages.
  */
 async function getTracks(releaseId: string, accessToken: string): Promise<BeatportTrack[]> {
   const tracks: BeatportTrack[] = [];
@@ -62,7 +68,7 @@ async function getTracks(releaseId: string, accessToken: string): Promise<Beatpo
 
   for (let page = 1; hasNext; page++) {
     const { results, next } = await networkRequest<BeatportTracksPage>({
-      url: `https://api.beatport.com/v4/catalog/releases/${releaseId}/tracks?per_page=100&page=${page}`,
+      url: `${RELEASES_API_URL}/${releaseId}/tracks?per_page=100&page=${page}`,
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
@@ -82,6 +88,7 @@ async function getTracks(releaseId: string, accessToken: string): Promise<Beatpo
  *
  * @param artists - The artists of a release or a track.
  * @param extraArtists - Array to collect the credits found inside the names.
+ * @returns The credits without the empty names.
  */
 function toCredits(artists: BeatportArtist[], extraArtists: ArtistCredit[]): ArtistCredit[] {
   return artists
@@ -92,6 +99,11 @@ function toCredits(artists: BeatportArtist[], extraArtists: ArtistCredit[]): Art
 /**
  * Checks whether the remixers are only the performers again: labels also fill the list for a version
  * that nobody remixed (`Extended Mix`).
+ *
+ * @param mixName - The name of the version.
+ * @param artists - The artists of the track.
+ * @param remixers - The remixers the store lists for the track.
+ * @returns True when nobody else made the version.
  */
 function isOwnVersion(mixName: string, artists: ArtistCredit[], remixers: ArtistCredit[]): boolean {
   const names = new Set(artists.map(({ name }) => name));
@@ -103,7 +115,6 @@ function isOwnVersion(mixName: string, artists: ArtistCredit[], remixers: Artist
 
 /**
  * Adapter configuration for the Beatport digital store.
- * @type {StoreAdapter}
  */
 export const beatport: StoreAdapter = {
   id: 'beatport',
@@ -113,7 +124,7 @@ export const beatport: StoreAdapter = {
   },
   parse: async () => {
     const data = await getData();
-    const smallCover = data.image.dynamic_uri?.replace('{w}', '350')?.replace('{h}', '350');
+    const smallCover = data.image.dynamic_uri?.replace('{w}', THUMB_SIZE).replace('{h}', THUMB_SIZE) ?? null;
     const albumCover = data.image.uri;
     const albumExtraArtists: ArtistCredit[] = [];
     const albumTitle = normalizeAlbumTitle(data.name, albumExtraArtists);
@@ -142,7 +153,6 @@ export const beatport: StoreAdapter = {
 
         if (filteredArtists.length > 0) {
           trackArtists = filteredArtists;
-          trackArtists[trackArtists.length - 1].join = ',';
         }
       }
 
@@ -162,7 +172,7 @@ export const beatport: StoreAdapter = {
     const releaseArtists = removeReleaseGuests(toCredits(data.artists, albumExtraArtists), albumTracks);
     // Without the credits: a compiler named in the title would come back instead of "Various"
     const mainArtists = normalizeMainArtists(releaseArtists.map(artist => artist.name));
-    const albumArtists = mainArtists[0]?.name === 'Various' ? mainArtists : releaseArtists;
+    const albumArtists = mainArtists[0]?.name === VARIOUS_ARTIST_NAME ? mainArtists : releaseArtists;
 
     return {
       thumb: smallCover,

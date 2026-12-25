@@ -1,3 +1,4 @@
+import type { ProductGroup } from './types';
 import type { ArtistCredit, StoreAdapter } from '@/types';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
@@ -7,17 +8,13 @@ import { getTextFromTag, getVisibleText } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
 import { matchUrls } from '@/utils/url';
 
-/** The part of the store's JSON-LD the cover is read from. */
-interface ProductGroup {
-  url?: string;
-  hasVariant?: { category?: string; image?: string }[];
-}
-
 /**
  * Finds the original cover in the JSON-LD of the page: of the download, or of the first format when
  * there is none. The gallery holds a reduced copy and may show the vinyl first. The store changes
  * pages without a reload and leaves the JSON-LD of the previous ones in `<head>`, so the release is
  * matched by its address.
+ *
+ * @returns The address of the cover, or null when the JSON-LD has none.
  */
 function findCover(): string | null {
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -56,9 +53,7 @@ function findTracklist(formatName: string | null): Element | undefined {
 }
 
 /**
- * Adapter configuration for the Boomkat store.
- *
- * @type {StoreAdapter}
+ * Adapter configuration for the Boomkat digital store.
  */
 export const boomkat: StoreAdapter = {
   id: 'boomkat',

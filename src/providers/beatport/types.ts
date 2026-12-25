@@ -8,7 +8,7 @@ export interface BeatportArtist {
 /**
  * Beatport API label entry.
  */
-export interface BeatportLabel {
+interface BeatportLabel {
   name: string;
 }
 
@@ -16,8 +16,8 @@ export interface BeatportLabel {
  * Beatport API image variants.
  * `dynamic_uri` accepts `{w}` and `{h}` placeholders for arbitrary size requests.
  */
-export interface BeatportImage {
-  dynamic_uri: string;
+interface BeatportImage {
+  dynamic_uri?: string;
   uri: string;
 }
 

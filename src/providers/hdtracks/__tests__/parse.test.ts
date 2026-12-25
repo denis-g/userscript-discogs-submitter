@@ -30,7 +30,7 @@ describe('hdtracks provider', () => {
     await expect(hdtracks.parse()).rejects.toThrow('No album found');
   });
 
-  it('should parse release data from DOM', async () => {
+  it('parses release data from the DOM', async () => {
     document.body.innerHTML = `
       <div class="list-page">
         <div class="list-info">
