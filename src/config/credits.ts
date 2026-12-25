@@ -1,33 +1,83 @@
 import { buildCreditRegexes } from '@/utils/regex';
 
-/**
- * Goes after a role keyword and rejects only "Mix Tape": it is a format, not a mix by "Tape".
- */
+/** Goes after a role keyword and rejects only "Mix Tape": it is a format, not a mix by "Tape". */
 const NOT_TAPE = '(?<!(?<!re-)\\bmix(?=(?:\\s+|-)tape\\b))';
-/**
- * Words in front of "Remix" that name its kind, not the remixer: `(Club Remix)`, `(Artist Dub Remix)`.
- */
+/** Words in front of "Remix" that name its kind, not the remixer: `(Club Remix)`, `(Artist Dub Remix)`. */
 const REMIX_KIND = '(?:vip|extended|instrumental|club|radio|dub|dnb|short|bonus)';
-
+/** Keywords of a remix credit. */
+const REMIX_KEYWORDS = ['remix', 'rmx', 'remixed', 'mix', 'mixed', 're-mix', 're-mixed', 'version', 'edit', 'edited', 're-edit', 're-edited', 'rework', 'reworked', 'rebuild', 'rebuilt'];
+/** Template of a credit in brackets that starts with the role: `(Remix by Artist)`, `[Mastered: Artist]`. */
+const BRACKETED_CREDIT = `(?:\\(|\\[)\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*([^()[\\]]+)(?:\\)|\\])`;
+/** Role keywords that stores join into one credit: `(Written & Produced by Artist)`. */
+const COMBINED_ROLE = '(?:compiled|selected|curated|performed|written|produced|master(?:ed|ing)?|artwork|cover|design(?:ed)?|layout|(?:re-?)?mix(?:ed)?|(?:re-)?edit(?:ed)?|reworked|rebuilt)';
+/** A role keyword that is not the name of a version: "Mix" in `Club Mix, Produced by Artist` is no role. */
+const NAMED_ROLE = `(?!(?:re-?)?(?:mix|edit)\\b)${COMBINED_ROLE}`;
+/** What stands between the role keywords of one credit. */
+const ROLE_SEPARATOR = '(?:\\s*[,/&]\\s*(?:(?:&|and)\\s+)?|\\s+and\\s+)';
+/** Ends the role keywords of a credit. */
+const ROLES_END = '(?:\\s+by\\b|\\s*:)';
+/** Several role keywords and one "by" or colon: `Written, Produced & Mixed by`. Captures the roles. */
+const COMBINED_ROLES = `(${COMBINED_ROLE}(?:${ROLE_SEPARATOR}${COMBINED_ROLE})+)${ROLES_END}`;
+/** The roles that start a further credit, one or several of them. */
+const NEXT_CREDIT = `${COMBINED_ROLE}(?:${ROLE_SEPARATOR}${COMBINED_ROLE})*${ROLES_END}`;
+/** The roles of a combined credit after a title, where "Mix", "Edit", "Cover" or "Master" can name the version. */
+const OPEN_COMBINED_ROLES = `((?:(?!(?:cover|master)\\b)${NAMED_ROLE}${ROLE_SEPARATOR})+${COMBINED_ROLE})${ROLES_END}`;
+/** Captures the names after "by". A bracket inside a name is taken whole: `Artist (UK)`. */
+const CREDIT_NAMES = '((?:[^()[\\]]|\\([^()]*\\)|\\[[^[\\]]*\\]|[([])+?)';
 /**
  * Shared regex templates for capturing artist credits.
  * These templates use the `{{p}}` placeholder which is replaced by specific role keywords
- * (e.g., 'remix', 'feat') during regex construction.
- *
- * Prevents regex duplication across individual stores and roles.
+ * (e.g. "mastered") during regex construction.
  */
-export const GLOBAL_CREDIT_REGEX: string[] = [
-  `(?:\\(|\\[)\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*([^()[\\]]+)(?:\\)|\\])`,
-  '(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*(.+?)(?=\\s*(?:\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))',
-  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*(.+?)(?=\\s*(?:\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
-  '(?:\\s+|^){{p}}(?:\\s+\\w+)*\\s+by\\b\\s*[:\\s-]*(.+?)(?=\\s*(?:\\/|;|,|$))',
+const GLOBAL_CREDIT_REGEX: string[] = [
+  BRACKETED_CREDIT,
+  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
+  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
+  `(?:\\s+|^){{p}}(?:\\s+\\w+)*\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|,|$))`,
 ];
+
+/** Matches each role keyword of a combined credit. */
+export const COMBINED_ROLE_PATTERN = new RegExp(`\\b${COMBINED_ROLE}\\b`, 'gi');
+
+/**
+ * Matches a separator that can start a further credit: the comma in `Produced by Artist One, Mixed by Artist Two`,
+ * but not the one between the roles of a single credit: `Written, Produced by Artist`.
+ */
+export const NEXT_CREDIT_PATTERN = new RegExp(
+  `(?:(?<!\\b${NAMED_ROLE}\\s*)\\s*[,/;]\\s*(?:(?:&|and)\\s+)?|(?<!(?:[,/;]|\\b${NAMED_ROLE}|^\\s*${COMBINED_ROLE})\\s*)\\s+(?:&|and)\\s+)(?=${NEXT_CREDIT})`,
+  'gi',
+);
+
+/**
+ * Matches a combined credit in brackets: `(Written, Produced & Mixed by Artist)`.
+ * Captures the opening bracket, the roles, all the text after "by", and the closing bracket.
+ */
+export const COMBINED_CREDIT_PATTERN = new RegExp(`([([])\\s*${COMBINED_ROLES}([^()[\\]]+)([)\\]])`, 'gi');
+
+/**
+ * Matches a combined credit without brackets: `Track Title Written & Produced by Artist`.
+ * Captures the roles and the text after "by", up to a separator, a further credit, an opening bracket
+ * or the end of the line.
+ */
+export const OPEN_COMBINED_CREDIT_PATTERN = new RegExp(`(?<!\\S)${OPEN_COMBINED_ROLES}([^()[\\]\\n/;,:]+?)(?=[/;,([\\n]|\\s${NEXT_CREDIT}|$)`, 'gi');
+
+/** Matches a credit in plain text, `Written & Produced by`, wherever it starts. */
+export const CREDIT_PATTERN = new RegExp(`\\b${NEXT_CREDIT}`, 'i');
+
+/** Matches the name of a version at the end of a text: `Track Title Club Mix`. */
+export const VERSION_END_PATTERN = /\S\s+(?:(?:re-?)?mix|(?:re-)?edit)$/i;
+
+/** Role keywords that mean a remix only alone in brackets: "Written & Mixed by" names the engineer. */
+export const STUDIO_ROLE_PATTERN = /^(?:mix|edit)(?:ed)?$/i;
+
+/** Role keywords that credit a remixer. */
+export const REMIX_ROLE_PATTERN = /^(?:(?:re-?)?mix(?:ed)?|(?:re-)?edit(?:ed)?|reworked|rebuilt)$/i;
 
 /**
  * Mapping of standardized Discogs artist credit roles to their specific regex patterns.
- * Patterns are built using `buildCreditRegexes` to combine role keywords with global templates.
+ * Patterns are built using `buildCreditRegexes` to combine role keywords with regex templates.
  *
- * @see {@link GLOBAL_CREDIT_REGEX} for the templates used in these patterns.
+ * @see {@link GLOBAL_CREDIT_REGEX} for the templates most roles share.
  */
 export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
   'Featuring': buildCreditRegexes(
@@ -41,14 +91,15 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
   'Remix': [
     // (Remix By Artist)
     ...buildCreditRegexes(
-      ['remix', 'rmx', 'remixed', 'mix', 'mixed', 're-mix', 're-mixed', 'version', 'edit', 'edited', 're-edit', 're-edited', 'rework', 'reworked', 'rebuild', 'rebuilt'],
+      REMIX_KEYWORDS,
       [
-        `(?:\\(|\\[)\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*([^()[\\]]+)(?:\\)|\\])`,
+        // A name does not start with "&" or "and": (Reworked & Rebuilt: 2020), (Mix and Match)
+        BRACKETED_CREDIT.replace('{{p}}\\b', '{{p}}\\b(?!\\s*(?:&|and\\b))'),
         `(?:\\s+|^)-\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*(.+?)(?=\\s*[\\[\\(]|$)`,
       ],
     ),
     // (Artist Remix), but not (Artist's Title Remix), which the next group reads.
-    // A name does not end in "the", so "Radio" stays in (TV On The Radio Remix)
+    // A name does not end in "the", so "Radio" stays in (Artist On The Radio Remix)
     ...buildCreditRegexes(
       ['remix', 'rmx', 're-mix'],
       [
@@ -57,7 +108,7 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
     ),
     // (Artist's Remix)
     ...buildCreditRegexes(
-      ['remix', 'rmx', 'remixed', 'mix', 'mixed', 're-mix', 're-mixed', 'version', 'edit', 'edited', 're-edit', 're-edited', 'rework', 'reworked', 'rebuild', 'rebuilt'],
+      REMIX_KEYWORDS,
       [
         '(?:\\(|\\[)\\s*([^()[\\]]+)\'s(?:\\s+.*?)?\\s+{{p}}\\b\\s*(?:\\)|\\])',
       ],
@@ -65,47 +116,38 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
   ],
   'DJ Mix': buildCreditRegexes(
     ['dj mix', 'dj-mix'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Compiled By': buildCreditRegexes(
     ['compiled', 'selected'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Artwork': buildCreditRegexes(
     ['artwork', 'art work', 'art', 'design', 'designed', 'cover', 'cover art', 'layout'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Producer': buildCreditRegexes(
     ['produced', 'producer', 'prod.'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Written-By': buildCreditRegexes(
     ['written', 'written-by', 'writing'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Written-By, Producer': buildCreditRegexes(
     ['w&p', 'w & p', 'written & produced', 'written and produced', 'produced & written', 'produced and written'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Mastered By': buildCreditRegexes(
     ['mastered', 'mastering', 'master', 'mastering engineer'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Curated By': buildCreditRegexes(
     ['curated', 'curated by', 'curation', 'curator'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
   'Performer': buildCreditRegexes(
     ['performer', 'performed', 'performing'],
-    // default
     GLOBAL_CREDIT_REGEX,
   ),
 };

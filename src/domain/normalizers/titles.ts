@@ -5,6 +5,8 @@ import { extractExtraArtists, normalizeArtists } from './artists';
 
 /** `(feat Artist - Extended Mix)`: a credit and a version that share one pair of brackets. */
 const FEAT_WITH_VERSION_PATTERN = /([([]\s*(?:(?:featuring|feat|ft)\b|f\/)[^()[\]]*[^()[\]\s])\s+[-–—]\s+((?=\S)[^()[\]]*\b(?:mix|remix|rmx|edit|version|rework|dub)\s*[)\]])/gi;
+/** A part of a release that is neither an artist nor a title of its own. */
+const TECHNICAL_PART_PATTERN = /^(?:intro|outro|skit|reprise|interlude)$/i;
 
 /**
  * Gives the version its own brackets, so it is not read as a part of the artist name.
@@ -14,6 +16,16 @@ const FEAT_WITH_VERSION_PATTERN = /([([]\s*(?:(?:featuring|feat|ft)\b|f\/)[^()[\
  */
 function separateVersionFromFeat(title: string): string {
   return title.replace(FEAT_WITH_VERSION_PATTERN, '$1) ($2');
+}
+
+/**
+ * Removes the terms that do not belong in a title: BPM, bit depth, "Original Mix".
+ *
+ * @param title - The title to clean.
+ * @returns The title without them.
+ */
+function removeTitleTerms(title: string): string {
+  return REMOVE_FROM_TITLE.reduce((text, pattern) => text.replace(pattern, '').trim(), title);
 }
 
 /**
@@ -33,17 +45,13 @@ export function normalizeTitle(rawTitle: string | null | undefined, extraArtists
     return '';
   }
 
-  let title = capitalizeString(separateVersionFromFeat(rawTitle));
-
-  REMOVE_FROM_TITLE.forEach((pattern) => {
-    title = title.replace(pattern, '').trim();
-  });
+  let title = removeTitleTerms(capitalizeString(separateVersionFromFeat(rawTitle)));
 
   if (extraArtists) {
     title = extractExtraArtists(title, extraArtists, ['Remix']);
   }
 
-  // Add space before brackets
+  // A bracket always has a space in front of it
   title = title.replace(/(\S)([[(])/g, '$1 $2');
 
   return cleanString(title) || '';
@@ -61,8 +69,8 @@ export function normalizeTitle(rawTitle: string | null | undefined, extraArtists
  * ```typescript
  * const credits = [];
  * const title = normalizeAlbumTitle('Album Title (feat. Artist One) (Artist Two Remix)', credits);
- * // title: "Album Title (Artist Two Remix)"
- * // credits: [{name: "Artist One", role: "Featuring"}]
+ * // title: 'Album Title (Artist Two Remix)'
+ * // credits: [{ name: 'Artist One', role: 'Featuring' }]
  * ```
  */
 export function normalizeAlbumTitle(rawTitle: string | null | undefined, extraArtists: ArtistCredit[]): string {
@@ -88,7 +96,7 @@ export interface SplitArtistTitleResult {
 }
 
 /**
- * Attempts to split a single string (often a track title) into separate artist and title components.
+ * Splits a single string (often a track title) into separate artist and title components.
  *
  * @param rawTitle - The composite string containing artist and title (e.g. "Artist - Title").
  * @param defaultArtists - Fallback artist list if splitting fails.
@@ -101,25 +109,16 @@ export interface SplitArtistTitleResult {
  * ```
  */
 export function splitArtistTitle(rawTitle: string | null | undefined, defaultArtists: ArtistCredit[], extraArtists: ArtistCredit[]): SplitArtistTitleResult {
-  let cleanTitleForSplit = separateVersionFromFeat(rawTitle || '');
-
-  REMOVE_FROM_TITLE.forEach((pattern) => {
-    cleanTitleForSplit = cleanTitleForSplit.replace(pattern, '').trim();
-  });
-
   // "Artist - Feat Artist - Title", "Title - Feat Artist": this hyphen belongs to the credit
-  cleanTitleForSplit = cleanTitleForSplit.replace(/\s+[-–—]\s*(?=(?:(?:featuring|feat|ft)\b|f\/)\.?\s*[^\s.-])/i, ' ');
-
-  // Try to split by em dash, en dash, or hyphen
+  const cleanTitleForSplit = removeTitleTerms(separateVersionFromFeat(rawTitle || '')).replace(/\s+[-–—]\s*(?=(?:(?:featuring|feat|ft)\b|f\/)\.?\s*[^\s.-])/i, ' ');
+  // One side of the dash may lack its space, but not both: "Artist-Name" is one word
   const splitMatch = cleanTitleForSplit.match(/^(\S(?:.*?\S)?)\s+[-–—]\s*(\S.*)$/) || cleanTitleForSplit.match(/^(\S(?:.*?\S)?)[-–—]\s+(\S.*)$/);
 
   if (splitMatch) {
     const artistPart = splitMatch[1].trim();
     const titlePart = splitMatch[2].trim();
-    const technicalParts = /^(?:intro|outro|skit|reprise|interlude)$/i;
 
-    // Heuristic: Intro/Outro/etc are usually not artists or titles in this context (splitting hyphen)
-    if (!technicalParts.test(artistPart) && !technicalParts.test(titlePart)) {
+    if (!TECHNICAL_PART_PATTERN.test(artistPart) && !TECHNICAL_PART_PATTERN.test(titlePart)) {
       return {
         artists: normalizeArtists(artistPart, extraArtists),
         title: normalizeTitle(titlePart, extraArtists),

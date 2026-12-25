@@ -1,3 +1,4 @@
+import type { ArtistCredit } from '@/types';
 import { describe, expect, it } from 'vitest';
 import { creditListedRemixers, groupExtraArtists, normalizeArtists, normalizeMainArtists, parseArtists } from '../artists';
 
@@ -46,7 +47,7 @@ describe('normalizeArtists', () => {
 
 describe('parseArtists', () => {
   it('treats "&"-joined names after "feat" as featured artists, not additional main artists', () => {
-    const extraArtists: any[] = [];
+    const extraArtists: ArtistCredit[] = [];
     const result = parseArtists('Artist One Feat Artist Two & Artist Three', extraArtists);
 
     expect(result).toEqual([{ name: 'Artist One', join: ',' }]);
@@ -57,7 +58,7 @@ describe('parseArtists', () => {
   });
 
   it('keeps "&"-joined names before "feat" as separate main artists', () => {
-    const extraArtists: any[] = [];
+    const extraArtists: ArtistCredit[] = [];
     const result = parseArtists('Artist One & Artist Two feat. Artist Three', extraArtists);
 
     expect(result).toEqual([
@@ -68,7 +69,7 @@ describe('parseArtists', () => {
   });
 
   it('preserves a trailing single-letter abbreviation period in a featured artist name', () => {
-    const extraArtists: any[] = [];
+    const extraArtists: ArtistCredit[] = [];
     const result = parseArtists('Artist One feat Artist B.', extraArtists);
 
     expect(result).toEqual([{ name: 'Artist One', join: ',' }]);
@@ -132,7 +133,7 @@ describe('groupExtraArtists', () => {
   it('groups names case-insensitively', () => {
     const credits = [
       { name: 'Artist Name', role: 'Producer' },
-      { name: 'Artist Name', role: 'Mixer' },
+      { name: 'ARTIST NAME', role: 'Mixer' },
     ];
     const result = groupExtraArtists(credits);
 
