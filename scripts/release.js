@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { setImmediate } from 'node:timers/promises';
 
+const { main: userscriptFile } = JSON.parse(readFileSync('./package.json', 'utf8'));
 const RELEASE_PREFIX = 'chore(release):';
-const RELEASE_FILES = 'package.json package-lock.json discogs-submitter.user.js';
+const RELEASE_FILES = `package.json package-lock.json ${userscriptFile}`;
 const VERSION_PARTS = ['patch', 'minor', 'major'];
 
 /**

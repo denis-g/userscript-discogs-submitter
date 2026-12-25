@@ -2,16 +2,15 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 
-const BUILD_ARTIFACT = 'discogs-submitter.user.js';
+const pkg = JSON.parse(readFileSync('./package.json', 'utf8'));
 
 /**
- * Extracts the minimum required Node.js version from `package.json` `engines.node`.
- * Falls back to `0` if the field is missing or unparseable so the check becomes a no-op.
+ * Reads the minimum Node.js version from `package.json` `engines.node`.
+ * Without a version there, `0` lets every Node.js pass the check.
  *
  * @returns The required version, or `0` when nothing is declared.
  */
 function getMinNodeVersion() {
-  const pkg = JSON.parse(readFileSync('./package.json', 'utf8'));
   const engines = pkg.engines?.node || '';
 
   return engines.match(/\d+(?:\.\d+)*/)?.[0] ?? '0';
@@ -33,10 +32,8 @@ function checkNodeVersion() {
 }
 
 /**
- * Removes the userscript build artifact from the staged set if it sneaked in.
- * The artifact is rebuilt and committed by `npm run release`,
- * so manually staging it would produce a duplicate copy in history.
- * Use `git commit --no-verify` to bypass this guard if a manual override is needed.
+ * Unstages the built userscript: only `npm run release` rebuilds and commits it.
+ * `git commit --no-verify` skips this guard together with the whole hook.
  */
 function unstageBuildArtifact() {
   const stagedFiles = execSync('git diff --cached --name-only', { encoding: 'utf8' })
@@ -44,16 +41,16 @@ function unstageBuildArtifact() {
     .map(file => file.trim())
     .filter(Boolean);
 
-  if (!stagedFiles.includes(BUILD_ARTIFACT)) {
+  if (!stagedFiles.includes(pkg.main)) {
     return;
   }
 
-  console.warn(`\x1B[33m[Husky] Unstaging ${BUILD_ARTIFACT} — built artifact, rebuilt by "npm run release".\x1B[0m`);
-  execSync(`git reset HEAD -- ${BUILD_ARTIFACT}`, { stdio: 'pipe' });
+  console.warn(`\x1B[33m[Husky] Unstaging ${pkg.main}: "npm run release" builds and commits it.\x1B[0m`);
+  execSync(`git reset HEAD -- ${pkg.main}`, { stdio: 'pipe' });
 }
 
 /**
- * Husky `pre-commit` hook. Validates code via lint-staged + tests.
+ * Runs the Husky `pre-commit` hook: the Node.js version, lint-staged and the tests.
  * Lint runs first so cheap formatting failures abort early before the slower test pass.
  * The version bump and the rebuild are a separate step, `npm run release`.
  */

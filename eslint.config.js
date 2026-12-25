@@ -1,11 +1,11 @@
 import antfu from '@antfu/eslint-config';
 import globals from 'globals';
+import pkg from './package.json' with { type: 'json' };
 
 export default antfu(
   {
     ignores: [
-      'node_modules/*',
-      'discogs-submitter.user.js',
+      pkg.main,
     ],
     stylistic: {
       indent: 2,
@@ -48,7 +48,6 @@ export default antfu(
         ...globals.browser,
         ...globals.es2024,
         ...globals.greasemonkey,
-        ...globals.node,
       },
     },
     rules: {
@@ -57,7 +56,7 @@ export default antfu(
         'error',
         { code: 999, comments: 120 },
       ],
-      // Disable prefer-static-regex
+      // Regular expressions stay next to the code that uses them
       'e18e/prefer-static-regex': 'off',
       // Always use curly braces for all control flow statements
       'curly': ['error', 'all'],

@@ -25,7 +25,6 @@
     "allowJs": true,
     "checkJs": true,
     "strict": true,
-    "noImplicitAny": true,
     "noEmit": true,
     "esModuleInterop": true,
     "isolatedModules": true,
@@ -35,9 +34,5 @@
     "src/**/*",
     "vite.config.js",
     "vitest.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "discogs-submitter.user.js"
   ]
 }

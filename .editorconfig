@@ -13,11 +13,6 @@ root = true
   trim_trailing_whitespace = true
   # Denotes whether file should end with a newline
   insert_final_newline = true
-  # Denotes the style for using curly braces in code blocks
-  indent_brace_style = K&R
-  # Denotes how spaces should be around brackets and parentheses: no space,
-  # only inside the brackets, only outside the brackets, or at the both side of brackets
-  spaces_around_brackets = false
 
 [**.md]
   # Denotes whether whitespace is allowed at the end of lines

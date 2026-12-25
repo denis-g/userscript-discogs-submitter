@@ -2,8 +2,7 @@ import { execSync } from 'node:child_process';
 import process from 'node:process';
 
 /**
- * Husky `commit-msg` hook in JavaScript.
- * Validates the commit message using commitlint.
+ * Runs the Husky `commit-msg` hook: checks the commit message with commitlint.
  */
 function commitMsg() {
   try {
@@ -13,7 +12,6 @@ function commitMsg() {
       throw new Error('No commit message file provided.');
     }
 
-    // Execute commitlint to validate the message
     execSync(`npx --no -- commitlint --edit "${editMsgFile}"`, { stdio: 'inherit' });
   }
   catch (error) {

@@ -3,12 +3,14 @@ import { defineConfig } from 'vite';
 import monkey from 'vite-plugin-monkey';
 import pkg from './package.json' with { type: 'json' };
 
+const RAW_URL = 'https://raw.githubusercontent.com/denis-g/userscript-discogs-submitter/master';
+
 export default defineConfig({
   plugins: [
     monkey({
       entry: 'src/index.ts',
       build: {
-        fileName: 'discogs-submitter.user.js',
+        fileName: pkg.main,
         autoGrant: false,
       },
       server: {
@@ -16,16 +18,16 @@ export default defineConfig({
       },
       userscript: {
         'name': 'Discogs Submitter',
-        'namespace': `${pkg.name}`,
-        'version': `${pkg.version}`,
-        'description': `${pkg.description}`,
-        'author': `${pkg.author}`,
-        'license': `${pkg.license}`,
-        'icon': 'https://raw.githubusercontent.com/denis-g/userscript-discogs-submitter/master/src/assets/icons/logo.svg',
-        'updateURL': 'https://raw.githubusercontent.com/denis-g/userscript-discogs-submitter/master/discogs-submitter.user.js',
-        'downloadURL': 'https://raw.githubusercontent.com/denis-g/userscript-discogs-submitter/master/discogs-submitter.user.js',
-        'supportURL': `${pkg.bugs.url}`,
-        'homepage': `${pkg.homepage}`,
+        'namespace': pkg.name,
+        'version': pkg.version,
+        'description': pkg.description,
+        'author': pkg.author,
+        'license': pkg.license,
+        'icon': `${RAW_URL}/src/assets/icons/logo.svg`,
+        'updateURL': `${RAW_URL}/${pkg.main}`,
+        'downloadURL': `${RAW_URL}/${pkg.main}`,
+        'supportURL': pkg.bugs.url,
+        'homepage': pkg.homepage,
         'match': [
           'https://*.bandcamp.com/album/*',
           'https://*.bandcamp.com/track/*',
@@ -106,7 +108,7 @@ export default defineConfig({
     minify: false,
     cssMinify: true,
     target: ['esnext'],
-    // Specify minimum supported browsers
+    // Minimum supported browsers
     // https://caniuse.com/mdn-css_properties_field-sizing_content
     cssTarget: [
       'chrome123',
