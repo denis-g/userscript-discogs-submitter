@@ -29,11 +29,21 @@ function renderRelease(artist: string, rows: string): void {
 describe('juno download provider', () => {
   it.each([
     ['https://web.archive.org/web/20200101000000/http://www.junodownload.com:80/products/album-title/1234567-02/', true],
+    ['https://web.archive.org/web/20200101000000/www.junodownload.com/products/album-title/1234567-02/', true],
+    ['https://web.archive.org/web/20200101000000/junodownload.com/products/album-title/1234567-02/', true],
     ['https://web.archive.org/web/20200101000000/https://www.junodownload.com/artists/Artist+Name/', false],
     // The store is closed
     ['https://www.junodownload.com/products/artist-name-album-title/1234567-02/', false],
   ])('is offered only on archived release pages: %s', (url, expected) => {
     expect(junodownload.test(url)).toBe(expected);
+  });
+
+  it('is not offered on the calendar of the archive, which has the address of a release', () => {
+    document.body.innerHTML = '<div class="calendar-grid"></div>';
+    expect(junodownload.hasRelease?.()).toBe(false);
+
+    renderRelease('Artist Name', createRow('Track Title'));
+    expect(junodownload.hasRelease?.()).toBe(true);
   });
 
   it('reads the release from the page, as the archive has no API', async () => {

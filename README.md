@@ -23,7 +23,7 @@ It reads the metadata from the release page, formats it by the Discogs guideline
 | -------------------------- | --------------------------------------------------------------- | :------------: | :------: | :----: | :----------: | :---------: |
 | **Bandcamp**               | `*.bandcamp.com/album/*`, `*.bandcamp.com/track/*`              |       🟡       |    🟡    |   ✅   |      ✅      |     ✅      |
 | **Qobuz**                  | `www.qobuz.com/*/album/*`                                       |       ❌       |    ❌    |   ✅   |      ✅      |     ❌      |
-| **Juno Download** (closed) | `web.archive.org/web/*/*.junodownload.com/products/*`           |       ✅       |    ✅    |   ❌   |      ❌      |   ✅ only   |
+| **Juno Download** (closed) | `web.archive.org/web/*/*junodownload.com/products/*`            |       ✅       |    ✅    |   ❌   |      ❌      |   ✅ only   |
 | **Beatport**               | `*.beatport.com/release/*/*`                                    |       ✅       |    ✅    |   ✅   |      ✅      |     ❌      |
 | **7digital**               | `*.7digital.com/artist/*/release/*`                             |       ❌       |    ❌    |   ✅   |      ❌      |     ❌      |
 | **Amazon Music**           | `music.amazon.*/albums/*`, `www.amazon.*/music/player/albums/*` |       ❌       |    ❌    |   ❌   |      ❌      |     ❌      |
@@ -31,7 +31,7 @@ It reads the metadata from the release page, formats it by the Discogs guideline
 | **HDtracks**               | `*.hdtracks.com/#/album/*`                                      |       ❌       |    ❌    |   ✅   |      ✅      |     ❌      |
 | **Boomkat**                | `boomkat.com/artists/*/releases/*/*`                            |       ✅       |    ❌    |   ✅   |      ✅      |     ❌      |
 
-<div><sup><strong>Bandcamp</strong>: The catalog number and BPM are taken from the release credits and description.</sup></div>
+<div><sup><strong>Bandcamp</strong>: The catalog number and BPM are taken from the release credits and description. In the Web Archive the home page of a band works too, if it shows a release.</sup></div>
 <div><sup><strong>Juno Download</strong>: The store no longer works. Its releases are available only as pages saved by the Web Archive. Cover art maximum size is 700x700, pages saved before 2020 have only 150x150.</sup></div>
 <div><sup><strong>7digital</strong>: Cover art maximum size is 800x800, definitely available for all releases.</sup></div>
 <div><sup><strong>Boomkat</strong>: The tracklist, catalog number and date are those of the download. Without a download they come from the first format on the page. A release without a tracklist gets no button.</sup></div>

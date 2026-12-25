@@ -31,14 +31,14 @@ export default defineConfig({
         'match': [
           'https://*.bandcamp.com/album/*',
           'https://*.bandcamp.com/track/*',
-          'https://web.archive.org/web/*/*://*.bandcamp.com*/album/*',
-          'https://web.archive.org/web/*/*://*.bandcamp.com*/track/*',
+          // The archive also serves addresses without the scheme, so the wildcard takes it
+          'https://web.archive.org/web/*/*.bandcamp.com*',
           'https://*.qobuz.com/*',
-          'https://web.archive.org/web/*/*://*.junodownload.com*/*',
+          'https://web.archive.org/web/*/*junodownload.com*/*',
           'https://*.beatport.com/*',
           'https://*.7digital.com/artist/*/release/*',
           'https://bleep.com/*',
-          'https://web.archive.org/web/*/*://bleep.com*/*',
+          'https://web.archive.org/web/*/bleep.com*/*',
           'https://*.hdtracks.com/*',
           'https://boomkat.com/*',
           'https://*.amazon.co.jp/*',

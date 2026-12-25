@@ -26,6 +26,29 @@ describe('bandcamp provider', () => {
     expect(bandcamp.test('https://web.archive.org/web/timestamp/http://example.bandcamp.com:80/track/track-title')).toBe(true);
   });
 
+  it.each([
+    ['https://web.archive.org/web/20200101000000/example.bandcamp.com:80/album/title', true],
+    ['https://web.archive.org/web/20200101000000/example.bandcamp.com:80/track/track-title', true],
+    ['https://web.archive.org/web/20200101000000/example.bandcamp.com/', true],
+    ['https://web.archive.org/web/20200101000000/example.bandcamp.com', true],
+    ['https://web.archive.org/web/20200101000000/http://example.bandcamp.com:80/', true],
+    ['https://web.archive.org/web/20200101000000/https://example.bandcamp.com/?from=embed#top', true],
+    ['https://web.archive.org/web/20200101000000/https://example.bandcamp.com/music', false],
+    ['https://web.archive.org/web/20200101000000/https://bandcamp.com/', false],
+    ['https://web.archive.org/web/20200101000000/https://example.com/example.bandcamp.com/', false],
+    ['https://example.bandcamp.com/', false],
+  ])('matches archived release and band home pages, with or without the scheme: %s', (url, expected) => {
+    expect(bandcamp.test(url)).toBe(expected);
+  });
+
+  it('is offered on a band home page only when it shows a release', () => {
+    document.body.innerHTML = '<ol id="music-grid"><li><p class="title">Album Title</p></li></ol>';
+    expect(bandcamp.hasRelease?.()).toBe(false);
+
+    document.body.innerHTML = '<div id="name-section"><h2 class="trackTitle">Album Title</h2></div>';
+    expect(bandcamp.hasRelease?.()).toBe(true);
+  });
+
   it('parses basic album data from the DOM', async () => {
     document.body.innerHTML = `
       <div id="name-section">

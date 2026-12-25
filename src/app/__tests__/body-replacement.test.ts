@@ -2,6 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '..';
 
+/** Creates the body of a Bleep page with a release. */
+function createReleaseBody(): HTMLElement {
+  const body = document.createElement('body');
+
+  body.innerHTML = '<div class="product-page"><div class="product-details"></div></div>';
+
+  return body;
+}
+
 // One app per file: an app of another test would keep watching the same document
 describe('app on a store that replaces <body> on navigation', () => {
   const page = Object.assign(new EventTarget(), {
@@ -20,7 +29,7 @@ describe('app on a store that replaces <body> on navigation', () => {
   });
 
   it.each([
-    ['a new page', () => document.createElement('body')],
+    ['a new page', createReleaseBody],
     // The copy of our elements has no event listeners
     ['a page restored from the cache of the store', () => document.body.cloneNode(true)],
   ])('keeps the button, the widget and the icons working: %s', async (_name, createBody) => {

@@ -10,6 +10,20 @@ import { isWebarchive, matchUrls } from '@/utils/url';
 
 /** The release date line of the store, e.g. "released April 14, 2023"; archived pages may have the day first. */
 const RELEASE_DATE_PATTERN = /\brelease[sd]\s+((?:[a-z]+\s+\d{1,2},|\d{1,2}\s+[a-z]+)\s+\d{4})/i;
+/**
+ * The archived home page of a band, which may show a release instead of the list of them.
+ * The archive serves an address with and without the scheme.
+ */
+const ARCHIVED_HOME_PATTERN = /^https:\/\/web\.archive\.org\/web\/[^/]+\/(?:https?:\/\/)?[^/?#]+\.bandcamp\.com(?::\d+)?\/?(?:[?#].*)?$/i;
+/** Matches the release and track pages. */
+const isReleaseUrl = matchUrls(
+  'https://*.bandcamp.com/album/*',
+  'https://*.bandcamp.com/track/*',
+  // The archived URL may have no scheme or keep the original one and the port
+  // (e.g. `http://...bandcamp.com:80/album/`), so the wildcards take both
+  'https://web.archive.org/web/*/*.bandcamp.com*/album/*',
+  'https://web.archive.org/web/*/*.bandcamp.com*/track/*',
+);
 
 /**
  * Builds a case-insensitive regex that captures the value following any of the given prefixes.
@@ -224,14 +238,8 @@ function extractSingleTrackDuration(): string {
  */
 export const bandcamp: StoreAdapter = {
   id: 'bandcamp',
-  test: matchUrls(
-    'https://*.bandcamp.com/album/*',
-    'https://*.bandcamp.com/track/*',
-    // The archived URL preserves the original scheme + port (e.g. `http://...bandcamp.com:80/album/`),
-    // so allow anything between `.com` and `/album/` or `/track/` to swallow the port segment
-    'https://web.archive.org/web/*/*://*.bandcamp.com*/album/*',
-    'https://web.archive.org/web/*/*://*.bandcamp.com*/track/*',
-  ),
+  test: url => isReleaseUrl(url) || ARCHIVED_HOME_PATTERN.test(url),
+  hasRelease: () => document.querySelector('#name-section .trackTitle, #track_table .track_row_view') !== null,
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },

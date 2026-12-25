@@ -17,8 +17,10 @@ export const bleep: StoreAdapter = {
   id: 'bleep',
   test: matchUrls(
     'https://bleep.com/release/*',
-    'https://web.archive.org/web/*/*://bleep.com*/release/*',
+    // The archived URL may have no scheme, so the wildcard takes it
+    'https://web.archive.org/web/*/bleep.com*/release/*',
   ),
+  hasRelease: () => document.querySelector(DETAILS_SELECTOR) !== null,
   supports: {
     formats: ['WAV', 'FLAC', 'MP3'],
   },

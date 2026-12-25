@@ -32,7 +32,7 @@ describe('app styles', () => {
     page.location = new URL(RELEASE_URL);
     (globalThis as any).unsafeWindow = page;
     document.head.innerHTML = '';
-    document.body.innerHTML = '';
+    document.body.innerHTML = '<div class="product-page"><div class="product-details"></div></div>';
   });
 
   afterEach(() => {

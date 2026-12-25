@@ -8,6 +8,9 @@ import { getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
 import { matchUrls } from '@/utils/url';
 
+/** The title of a track; the layouts share it. */
+const TRACK_TITLE_SELECTOR = '[id^="title-"][itemprop="name"]';
+
 /**
  * Reads the catalog number: the text after the "Cat:" label, or its own element before 2020.
  *
@@ -29,8 +32,10 @@ function getCatalogNumber(release: Element | null): string | null {
 export const junodownload: StoreAdapter = {
   id: 'junodownload',
   test: matchUrls(
-    'https://web.archive.org/web/*/*://*.junodownload.com*/products/*',
+    // The archived URL may have no scheme and no `www.`, so the wildcard takes both
+    'https://web.archive.org/web/*/*junodownload.com*/products/*',
   ),
+  hasRelease: () => document.querySelector(TRACK_TITLE_SELECTOR) !== null,
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },
@@ -45,7 +50,7 @@ export const junodownload: StoreAdapter = {
     const albumLabel = getTextFromTag('.product-label, #product_heading_label', release);
     const albumReleased = normalizeReleaseDate(getTextFromTag('[itemprop="datePublished"]', release));
     const isCompilation = albumArtists[0]?.name === VARIOUS_ARTIST_NAME;
-    const albumTracks = Array.from(document.querySelectorAll('[id^="title-"][itemprop="name"]')).map((element, index) => {
+    const albumTracks = Array.from(document.querySelectorAll(TRACK_TITLE_SELECTOR)).map((element, index) => {
       const row = element.closest('.product-tracklist-track, tr');
       const rawTitle = cleanString(element.textContent) || '';
       const rawArtist = getTextFromTag('meta[itemprop="byArtist"]', row, 'content');

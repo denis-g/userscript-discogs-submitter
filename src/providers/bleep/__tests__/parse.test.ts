@@ -6,11 +6,21 @@ describe('bleep provider', () => {
   it.each([
     ['https://bleep.com/release/123-artist-title', true],
     ['https://web.archive.org/web/20200101000000/https://bleep.com/release/123-artist-title', true],
+    ['https://web.archive.org/web/20200101000000/bleep.com/release/123-artist-title', true],
+    ['https://web.archive.org/web/20200101000000/bleep.com/stream/new-arrivals', false],
     ['https://bleep.com/stream/new-arrivals', false],
     ['https://bleep.com/', false],
     ['https://google.com', false],
   ])('is offered only on release pages: %s', (url, expected) => {
     expect(bleep.test(url)).toBe(expected);
+  });
+
+  it('is not offered on the calendar of the archive, which has the address of a release', () => {
+    document.body.innerHTML = '<div class="calendar-grid"></div>';
+    expect(bleep.hasRelease?.()).toBe(false);
+
+    document.body.innerHTML = '<div class="product-page"><div class="product-details"></div></div>';
+    expect(bleep.hasRelease?.()).toBe(true);
   });
 
   it.each([
