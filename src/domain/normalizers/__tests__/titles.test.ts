@@ -92,6 +92,30 @@ describe('splitArtistTitle', () => {
     expect(result.title).toBe('Intro - Title');
   });
 
+  it.each([
+    'Vol. 1 - Track Title',
+    'Vol.1 - Track Title',
+    'Part II - Track Title',
+    'Chapter 12 - Track Title',
+  ])('does not take a numbered part for an artist: %s', (rawTitle) => {
+    const result = splitArtistTitle(rawTitle, defaultArtists, []);
+
+    expect(result.artists).toEqual(defaultArtists);
+    expect(result.title).toBe(rawTitle);
+  });
+
+  it.each([
+    ['Volume - Track Title', 'Volume', 'Track Title'],
+    ['Partix - Track Title', 'Partix', 'Track Title'],
+    ['Artist Name Vol. 1 - Track Title', 'Artist Name Vol. 1', 'Track Title'],
+    ['Artist Name - Pt. 2', 'Artist Name', 'Pt. 2'],
+  ])('still splits a title that only resembles a numbered part: %s', (rawTitle, artist, title) => {
+    const result = splitArtistTitle(rawTitle, defaultArtists, []);
+
+    expect(result.artists[0].name).toBe(artist);
+    expect(result.title).toBe(title);
+  });
+
   it('does not strip "Original" when it is the first word of the title, not a trailing version marker', () => {
     const result = splitArtistTitle('Artist Name - Original Track', defaultArtists, []);
 

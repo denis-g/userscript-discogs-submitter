@@ -134,6 +134,10 @@ Common technical suffixes and bracketed tags are removed from titles, for exampl
 - `Track Title (156 bpm)` → `Track Title`
 - `Track Title - Bonus Track` → `Track Title`
 
+### Artist in the Track Title
+
+Bandcamp and Juno Download may name the artist of a track in its title: `Artist Name - Track Title` → Artist: `Artist Name`, Title: `Track Title`. A numbered part or a word such as "Intro" is no artist: `Vol. 1 - Track Title` and `Intro - Track Title` stay whole.
+
 ### Credit Extraction
 
 The script looks for artist credits in titles and release descriptions. Each one becomes a credit entry, and most are removed from the title:

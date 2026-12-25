@@ -7,6 +7,8 @@ import { extractExtraArtists, normalizeArtists } from './artists';
 const FEAT_WITH_VERSION_PATTERN = /([([]\s*(?:(?:featuring|feat|ft)\b|f\/)[^()[\]]*[^()[\]\s])\s+[-–—]\s+((?=\S)[^()[\]]*\b(?:mix|remix|rmx|edit|version|rework|dub)\s*[)\]])/gi;
 /** A part of a release that is neither an artist nor a title of its own. */
 const TECHNICAL_PART_PATTERN = /^(?:intro|outro|skit|reprise|interlude)$/i;
+/** "Vol. 1", "Part II": in front of the dash it numbers the track and names no artist. */
+const NUMBERED_PART_PATTERN = /^(?:volume|vol|part|pt|chapter|act|episode)(?:\.?\s*\d+|(?:\.\s*|\s+)[ivx]+)$/i;
 
 /**
  * Gives the version its own brackets, so it is not read as a part of the artist name.
@@ -117,8 +119,11 @@ export function splitArtistTitle(rawTitle: string | null | undefined, defaultArt
   if (splitMatch) {
     const artistPart = splitMatch[1].trim();
     const titlePart = splitMatch[2].trim();
+    const isTitleOnly = NUMBERED_PART_PATTERN.test(artistPart)
+      || TECHNICAL_PART_PATTERN.test(artistPart)
+      || TECHNICAL_PART_PATTERN.test(titlePart);
 
-    if (!TECHNICAL_PART_PATTERN.test(artistPart) && !TECHNICAL_PART_PATTERN.test(titlePart)) {
+    if (!isTitleOnly) {
       return {
         artists: normalizeArtists(artistPart, extraArtists),
         title: normalizeTitle(titlePart, extraArtists),
