@@ -380,6 +380,37 @@ describe('normalizeTitle with Credits', () => {
     expect(extra).toEqual([{ name: 'Tape Artist', role }]);
   });
 
+  it.each([
+    ['Track Title (Mix One)', []],
+    ['Track Title (Mix No. 2)', []],
+    ['Track Title (Version II)', []],
+    ['Track Title (Mix 1 & 2)', []],
+    ['Track Title - Mix Two', []],
+    ['Track Title (Mix - One)', []],
+    ['Track Title (Mix 2b)', []],
+    ['Track Title (Mix 1 of 2)', []],
+    ['Track Title (Mix 1 / Mix 2)', []],
+    ['Track Title (Version 2 Instrumental)', []],
+    ['Track Title (DJ Mix 2)', []],
+    ['Track Title (Mix 1, Produced by Artist Name)', [{ name: 'Artist Name', role: 'Producer' }]],
+    ['Track Title (Mix One by Artist Name)', [{ name: 'Artist Name', role: 'Remix' }]],
+    ['Track Title (Mix 1 & 2 by Artist Name)', [{ name: 'Artist Name', role: 'Remix' }]],
+    ['Track Title (Remix by One)', [{ name: 'One', role: 'Remix' }]],
+    ['Track Title (Remix: One)', [{ name: 'One', role: 'Remix' }]],
+    ['Track Title (Remix One Artist)', [{ name: 'One Artist', role: 'Remix' }]],
+    // Only a mix has numbered versions: after another role the same word is a name
+    ['Track Title (Producer One)', [{ name: 'One', role: 'Producer' }]],
+    ['Track Title (Prod. X)', [{ name: 'X', role: 'Producer' }]],
+    ['Track Title (Mastered Ten)', [{ name: 'Ten', role: 'Mastered By' }]],
+    ['Track Title (Production)', []],
+  ])('does not take the number of a version for a remixer: %s', (rawTitle, credits) => {
+    const extra: ArtistCredit[] = [];
+
+    normalizeTitle(rawTitle, extra);
+
+    expect(extra).toEqual(credits);
+  });
+
   it('handles multiple remixers in real-world format (Artist One & Artist Two Remix)', () => {
     const extra: ArtistCredit[] = [];
     const title = normalizeTitle('Track Title (Artist One & Artist Two Remix)', extra);

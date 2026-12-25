@@ -147,6 +147,7 @@ The script looks for artist credits in titles and release descriptions. Each one
 - **Remixes (Type B):** `Track Title (Artist Name Remix)` → Title: `Track Title (Artist Name Remix)`, Remix: `Artist Name`.
 - **Remixes (Type C):** `Track Title (Artist Name's Remix)` → Title: `Track Title (Artist Name's Remix)`, Remix: `Artist Name`.
 - **Multiple Remixers:** `Track Title (Artist One & Artist Two Remix)` → Title: `Track Title (Artist One & Artist Two Remix)`, Remix: `Artist One` & `Artist Two`.
+- **Version Numbers:** The number of a version is no remixer: `Track Title (Mix One)` and `Track Title (Version 2)` get no credit.
 - **Production:** `Track Title (prod. by Artist Name)` → Title: `Track Title`, Producer: `Artist Name`.
 - **Combined Roles:** `Track Title (Written & Produced by Artist Name)` → Title: `Track Title`, Producer, Written-By: `Artist Name`. The brackets are optional. A "Mixed" or "Edited" without brackets or next to other roles is skipped, as it names the engineer.
 - **Release Title:** `Album Title (feat. Artist One) (Artist Two Remix)` → Title: `Album Title (Artist Two Remix)`, Featuring: `Artist One`. A remixer named in the release title is credited only on the track.

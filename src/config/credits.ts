@@ -7,7 +7,7 @@ const REMIX_KIND = '(?:vip|extended|instrumental|club|radio|dub|dnb|short|bonus)
 /** Keywords of a remix credit. */
 const REMIX_KEYWORDS = ['remix', 'rmx', 'remixed', 'mix', 'mixed', 're-mix', 're-mixed', 'version', 'edit', 'edited', 're-edit', 're-edited', 'rework', 'reworked', 'rebuild', 'rebuilt'];
 /** Template of a credit in brackets that starts with the role: `(Remix by Artist)`, `[Mastered: Artist]`. */
-const BRACKETED_CREDIT = `(?:\\(|\\[)\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*([^()[\\]]+)(?:\\)|\\])`;
+const createBracketedCredit = (afterRole = ''): string => `(?:\\(|\\[)\\s*{{p}}\\b${afterRole}${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*([^()[\\]]+)(?:\\)|\\])`;
 /** Role keywords that stores join into one credit: `(Written & Produced by Artist)`. */
 const COMBINED_ROLE = '(?:compiled|selected|curated|performed|written|produced|master(?:ed|ing)?|artwork|cover|design(?:ed)?|layout|(?:re-?)?mix(?:ed)?|(?:re-)?edit(?:ed)?|reworked|rebuilt)';
 /** A role keyword that is not the name of a version: "Mix" in `Club Mix, Produced by Artist` is no role. */
@@ -20,6 +20,17 @@ const ROLES_END = '(?:\\s+by\\b|\\s*:)';
 const COMBINED_ROLES = `(${COMBINED_ROLE}(?:${ROLE_SEPARATOR}${COMBINED_ROLE})+)${ROLES_END}`;
 /** The roles that start a further credit, one or several of them. */
 const NEXT_CREDIT = `${COMBINED_ROLE}(?:${ROLE_SEPARATOR}${COMBINED_ROLE})*${ROLES_END}`;
+/** The number of a version: `2`, `2.0`, `2b`, `#2`, `II`, `A`, `One`, `No. 2`, `Part Two`. */
+const VERSION_NUMBER = '(?:(?:no|nr|number|part|pt|vol|volume)\\b\\.?\\s*)?(?:#\\s*)?(?:v?\\d+(?:\\.\\d+)*(?:st|nd|rd|th|[a-z])?|[ivxl]+|[a-hjkm-uwyz]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b';
+/** One or several numbers after a role keyword: ` One`, `-2`, ` 1 & 2`, ` 1 of 2`, ` 1 / Mix 2`. */
+const VERSION_NUMBERS = `(?:\\s+|\\s*-\\s*)${VERSION_NUMBER}(?:\\s*(?:[,/&+-]|(?:and|of)\\b)\\s*(?:(?:mix|version|edit)\\s+)?${VERSION_NUMBER})*`;
+/** Words after the number that still name the version: `Mix 1 Extended`, `Version 2 Remastered`. */
+const VERSION_KIND = `(?:\\s+(?:${REMIX_KIND}|remaster(?:ed)?|remix|mix|version|edit))*`;
+/**
+ * Goes after the keyword of a mix. Skips a number in front of "by": `(Mix One by Artist)`. Rejects one that stands
+ * alone, `(Mix One)`: it names the version, not an artist. A name may start with it: `(Remix One Artist)`.
+ */
+const NOT_VERSION_NUMBER = `(?:${VERSION_NUMBERS}(?=\\s+by\\b)|(?!${VERSION_NUMBERS}${VERSION_KIND}\\s*(?:[()[\\]]|$|[,;/]\\s*\\w+\\s+by\\b)))`;
 /** The roles of a combined credit after a title, where "Mix", "Edit", "Cover" or "Master" can name the version. */
 const OPEN_COMBINED_ROLES = `((?:(?!(?:cover|master)\\b)${NAMED_ROLE}${ROLE_SEPARATOR})+${COMBINED_ROLE})${ROLES_END}`;
 /** Captures the names after "by". A bracket inside a name is taken whole: `Artist (UK)`. */
@@ -30,7 +41,7 @@ const CREDIT_NAMES = '((?:[^()[\\]]|\\([^()]*\\)|\\[[^[\\]]*\\]|[([])+?)';
  * (e.g. "mastered") during regex construction.
  */
 const GLOBAL_CREDIT_REGEX: string[] = [
-  BRACKETED_CREDIT,
+  createBracketedCredit(),
   `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
   `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
   `(?:\\s+|^){{p}}(?:\\s+\\w+)*\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|,|$))`,
@@ -94,8 +105,8 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
       REMIX_KEYWORDS,
       [
         // A name does not start with "&" or "and": (Reworked & Rebuilt: 2020), (Mix and Match)
-        BRACKETED_CREDIT.replace('{{p}}\\b', '{{p}}\\b(?!\\s*(?:&|and\\b))'),
-        `(?:\\s+|^)-\\s*{{p}}\\b${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*(.+?)(?=\\s*[\\[\\(]|$)`,
+        createBracketedCredit(`(?!\\s*(?:&|and\\b))${NOT_VERSION_NUMBER}`),
+        `(?:\\s+|^)-\\s*{{p}}\\b${NOT_VERSION_NUMBER}${NOT_TAPE}\\s*(?:by)?\\s*[:\\s-]*(.+?)(?=\\s*[\\[\\(]|$)`,
       ],
     ),
     // (Artist Remix), but not (Artist's Title Remix), which the next group reads.
@@ -116,7 +127,7 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
   ],
   'DJ Mix': buildCreditRegexes(
     ['dj mix', 'dj-mix'],
-    GLOBAL_CREDIT_REGEX,
+    [createBracketedCredit(NOT_VERSION_NUMBER), ...GLOBAL_CREDIT_REGEX.slice(1)],
   ),
   'Compiled By': buildCreditRegexes(
     ['compiled', 'selected'],
@@ -127,7 +138,7 @@ export const ARTIST_CREDIT_ROLES: Record<string, RegExp[]> = {
     GLOBAL_CREDIT_REGEX,
   ),
   'Producer': buildCreditRegexes(
-    ['produced', 'producer', 'prod.'],
+    ['produced', 'producer', 'prod\\b\\.?'],
     GLOBAL_CREDIT_REGEX,
   ),
   'Written-By': buildCreditRegexes(
