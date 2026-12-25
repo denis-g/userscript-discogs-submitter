@@ -1,6 +1,6 @@
 name: Miscellaneous
 description: Any other message.
-labels: ['miscellaneous']
+labels: ['question']
 assignees:
   - denis-g
 body:

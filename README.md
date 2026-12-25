@@ -14,24 +14,24 @@
 
 ## Description
 
-**Discogs Submitter** is a userscript designed to automate the process of migrating music releases from popular digital stores to the Discogs database.
-It extracts metadata from the source page, normalizes it to meet Discogs formatting standards, and submits it directly as a "Draft".
+**Discogs Submitter** is a userscript that copies music releases from digital stores to the Discogs database.
+It reads the metadata from the release page, formats it by the Discogs guidelines and submits it as a draft. It never publishes a release: you review each draft on Discogs yourself.
 
 ### Supported Digital Stores
 
-| Store             | Release page URL pattern            | Catalog Number | BPM info | 24-bit | Hi-Res Cover | Web Archive |
-| ----------------- |-------------------------------------| :------------: | :------: | :----: |:------------:|:-----------:|
-| **Bandcamp**      | `*.bandcamp.com/album/*`, `*.bandcamp.com/track/*` |       🟡       |    🟡    |   ✅   |       ✅      |     ✅       |
-| **Qobuz**         | `www.qobuz.com/*/album/*`           |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
-| **Juno Download** (closed) | `web.archive.org/web/*/*.junodownload.com/products/*` |       ✅       |    ✅    |   ❌   |      ❌       |      ✅ only      |
-| **Beatport**      | `*.beatport.com/release/*/*`        |       ✅       |    ✅    |   ✅   |      ✅       |      ❌      |
-| **7digital**      | `*.7digital.com/artist/*/release/*` |       ❌       |    ❌    |   ✅   |      ❌       |      ❌      |
-| **Amazon Music**  | `music.amazon.*/albums/*`, `www.amazon.*/music/player/albums/*` |       ❌       |    ❌    |   ❌   |      ❌       |      ❌      |
-| **Bleep**         | `bleep.com/release/*`               |       ✅       |    ❌    |   ✅   |      ❌       |      🟡      |
-| **HDtracks**      | `*.hdtracks.com/#/album/*`          |       ❌       |    ❌    |   ✅   |      ✅       |      ❌      |
-| **Boomkat**       | `boomkat.com/artists/*/releases/*/*` |       ✅       |    ❌    |   ✅   |      ✅       |      ❌      |
+| Store                      | Release page URL pattern                                        | Catalog Number | BPM info | 24-bit | Hi-Res Cover | Web Archive |
+| -------------------------- | --------------------------------------------------------------- | :------------: | :------: | :----: | :----------: | :---------: |
+| **Bandcamp**               | `*.bandcamp.com/album/*`, `*.bandcamp.com/track/*`              |       🟡       |    🟡    |   ✅   |      ✅      |     ✅      |
+| **Qobuz**                  | `www.qobuz.com/*/album/*`                                       |       ❌       |    ❌    |   ✅   |      ✅      |     ❌      |
+| **Juno Download** (closed) | `web.archive.org/web/*/*.junodownload.com/products/*`           |       ✅       |    ✅    |   ❌   |      ❌      |   ✅ only   |
+| **Beatport**               | `*.beatport.com/release/*/*`                                    |       ✅       |    ✅    |   ✅   |      ✅      |     ❌      |
+| **7digital**               | `*.7digital.com/artist/*/release/*`                             |       ❌       |    ❌    |   ✅   |      ❌      |     ❌      |
+| **Amazon Music**           | `music.amazon.*/albums/*`, `www.amazon.*/music/player/albums/*` |       ❌       |    ❌    |   ❌   |      ❌      |     ❌      |
+| **Bleep**                  | `bleep.com/release/*`                                           |       ✅       |    ❌    |   ✅   |      ❌      |     🟡      |
+| **HDtracks**               | `*.hdtracks.com/#/album/*`                                      |       ❌       |    ❌    |   ✅   |      ✅      |     ❌      |
+| **Boomkat**                | `boomkat.com/artists/*/releases/*/*`                            |       ✅       |    ❌    |   ✅   |      ✅      |     ❌      |
 
-<div><sup><strong>Bandcamp</strong>: Catalog number and BPM extraction relies on both the release credits and description.</sup></div>
+<div><sup><strong>Bandcamp</strong>: The catalog number and BPM are taken from the release credits and description.</sup></div>
 <div><sup><strong>Juno Download</strong>: The store no longer works. Its releases are available only as pages saved by the Web Archive. Cover art maximum size is 700x700, pages saved before 2020 have only 150x150.</sup></div>
 <div><sup><strong>7digital</strong>: Cover art maximum size is 800x800, definitely available for all releases.</sup></div>
 <div><sup><strong>Boomkat</strong>: The tracklist, catalog number and date are those of the download. Without a download they come from the first format on the page. A release without a tracklist gets no button.</sup></div>
@@ -97,21 +97,28 @@ It extracts metadata from the source page, normalizes it to meet Discogs formatt
 
 </details>
 
+<details>
+<summary>Boomkat</summary>
+
+![Discogs Submitter - Boomkat](https://github.com/denis-g/userscript-discogs-submitter/raw/refs/heads/master/screenshots/boomkat.png)
+
+</details>
+
 ## Features
 
-- **Metadata Extraction:** Automatically parses artist names (`VA` normalization), release titles, label names (with case-insensitive `Self-released` support), catalog numbers, release dates, and complete tracklists with track artists. If a release is identified as a compilation (e.g., contains "Compiled by..." or "Selected by..."), the compiler is automatically prioritized as the primary release artist.
-- **Interactive Editing:** **Every field** in the widget preview is directly editable. You can fix misparsed metadata, adjust track titles, or swap labels on the fly before sending the data to Discogs. Release artists, track artists, and credits (including their roles) can also be **added or removed** on the fly — even when a release starts with a single artist. Correcting an artist name in one place corrects it in the whole release: album, tracks, and credits. The release date has a native date picker, and the country list has a search.
-- **Credit Extraction:** Automatically identifies and extracts credit roles from titles and descriptions, moving them to the "Extra Artists" section while keeping the original title text clean.
-- **Smart Normalization:** Automatically filters out technical tags, standardizes punctuation, and applies intelligent casing to all fields.
-- **Cover Art & BPM:** Automatically fetches and attaches cover art, ensuring BPM data is included in the Discogs release notes when available.
+- **Metadata Extraction:** Reads the artists (`VA` becomes `Various`), title, label, catalog number, release date and the tracklist with track artists. A label with the same name as the primary artist (in any case) becomes `Not On Label (Artist Name Self-released)`. When a release is a compilation (e.g., "Compiled by..." or "Selected by..."), the compiler becomes the primary release artist.
+- **Interactive Editing:** Every field of the preview can be edited before you send the data to Discogs. Release artists, track artists and credits (with their roles) can also be added or removed. Correcting an artist name in one place corrects it in the whole release: album, tracks and credits. The release date has a native date picker, and the country list has a search.
+- **Credit Extraction:** Finds credits in titles and descriptions and moves them to the credits of the track or the release.
+- **Normalization:** Removes technical tags, standardizes punctuation and fixes the letter case.
+- **Cover Art & BPM:** Uploads the cover art to the draft and adds the BPM to the release notes when the store shows it.
 
 ## Normalization & Transformations
 
 ### Smart Capitalization
 
-The script applies a Unicode-aware Title Case to all fields, ensuring consistent formatting regardless of the source. It preserves stylistic casing (e.g., `Sci-Fi`, `iPhone`) and handles common abbreviations.
+The script applies Title Case to names and titles in any alphabet. It keeps stylistic casing (e.g., `Sci-Fi`, `iPhone`) and common abbreviations.
 
-- **Standardization:** `yEt AnOtHeR tRaCk (sUpEr MiX)` → `Yet Another Track (Super Mix)`, `LIVE AT LONDON` → `Live At London`.
+- **Standardization:** `yet another track (super mix)` → `Yet Another Track (Super Mix)`, `LIVE AT LONDON` → `Live At London`.
 - **Preserved Abbreviations:** `DJ`, `VIP`, `EP`, `UK`, `I`, `II`, `III`, etc.
 - **Dotted Abbreviations:** `A.I.`, `U.S.A.` are preserved in uppercase.
 - **Mixed Case:** `McDonald's`, `bOOm` are preserved exactly as written.
@@ -119,18 +126,17 @@ The script applies a Unicode-aware Title Case to all fields, ensuring consistent
 
 ### Title Cleaning
 
-To meet Discogs standards, common technical suffixes and bracketed tags are removed from track titles:
+Common technical suffixes and bracketed tags are removed from titles, for example:
+
 - `Track Title (Original Mix)` → `Track Title`
 - `Track Title [Explicit]` → `Track Title`
-- `Album Name - 24 bit` → `Album Name`
+- `Album Title - 24 bit` → `Album Title`
 - `Track Title (156 bpm)` → `Track Title`
 - `Track Title - Bonus Track` → `Track Title`
 
-And more...
+### Credit Extraction
 
-### Credit Extraction & Movement
-
-The script scans track titles and release descriptions for artist credits. When found, it creates a `Credit` entry and (in most cases) removes the credit from the title to keep it clean.
+The script looks for artist credits in titles and release descriptions. Each one becomes a credit entry, and most are removed from the title:
 
 - **Features:** `Track Title (feat. Artist Name)` → Title: `Track Title`, Featuring: `Artist Name`.
 - **Remixes (Type A):** `Track Title (Remix By Artist Name)` → Title: `Track Title (Remix By Artist Name)`, Remix: `Artist Name`.
@@ -138,13 +144,13 @@ The script scans track titles and release descriptions for artist credits. When 
 - **Remixes (Type C):** `Track Title (Artist Name's Remix)` → Title: `Track Title (Artist Name's Remix)`, Remix: `Artist Name`.
 - **Multiple Remixers:** `Track Title (Artist One & Artist Two Remix)` → Title: `Track Title (Artist One & Artist Two Remix)`, Remix: `Artist One` & `Artist Two`.
 - **Production:** `Track Title (prod. by Artist Name)` → Title: `Track Title`, Producer: `Artist Name`.
+- **Combined Roles:** `Track Title (Written & Produced by Artist Name)` → Title: `Track Title`, Producer, Written-By: `Artist Name`. The brackets are optional. A "Mixed" or "Edited" without brackets or next to other roles is skipped, as it names the engineer.
 - **Release Title:** `Album Title (feat. Artist One) (Artist Two Remix)` → Title: `Album Title (Artist Two Remix)`, Featuring: `Artist One`. A remixer named in the release title is credited only on the track.
-
-And more...
 
 ### Artist Joiner Parsing
 
-Artist strings are automatically split into individual artists using common joiners:
+A string with several artists is split by common joiners:
+
 - `Artist One, Artist Two & Artist Three` → `Artist One` (join: `,`), `Artist Two` (join: `&`), `Artist Three`.
 
 ### Distributors
@@ -153,20 +159,20 @@ Artist strings are automatically split into individual artists using common join
 
 ## Supported Credit Roles
 
-The userscript parses track titles and release descriptions for the following credit roles, automatically mapping them to the correct Discogs format:
+These Discogs roles are recognized in track titles and release descriptions:
 
 ```text
-Featuring, Remix, DJ Mix
-Compiled By, Artwork, Producer, Mastered By, Written-By
+Featuring, Remix, DJ Mix, Compiled By, Curated By, Performer
+Producer, Written-By, "Written-By, Producer", Mastered By, Artwork
 ```
 
 ## Usage Guide
 
 1. Open a music release page on any supported store.
-2. Click the **Discogs Submitter** button (usually located near the album buy/download controls).
-3. The floating widget will appear and parse the data automatically.
-4. **Review and Edit:** All fields in the preview area are manually editable. If the script misses something or formats it incorrectly, you can fix it directly in the widget. Use the **Restore** button (↺) to revert an original field to its parsed value (added entries have no Restore button), the **Add** button (+) to append a new artist or credit, and the **Remove** button (×) to delete one. The **Restore all** button (next to Submit) discards every edit and reverts the whole release to the parsed data. Moving to another page of the store closes the widget and discards the edits.
-5. **Format & Description:** Select the primary **Format** (e.g., `WAV`, `FLAC`, `MP3`) and any additional **Descriptions** (e.g., `24-bit`, `Album`, `EP`). For MP3, you can specify the bitrate (default is `320 kbps`) in the free-text field.
+2. Click the **Discogs Submitter** button (fixed at the right edge of the page).
+3. The widget opens and parses the data.
+4. **Review and Edit:** Check the preview and fix what the script missed or got wrong. Use the **Restore** button (↺) to revert an original field to its parsed value (added entries have no Restore button), the **Add** button (+) to append a new artist or credit, and the **Remove** button (×) to delete one. The **Restore all** button (next to Submit) discards every edit and reverts the whole release to the parsed data. Moving to another page of the store closes the widget and discards the edits.
+5. **Format & Description:** Select the primary **Format** (e.g., `WAV`, `FLAC`, `MP3`) and any additional **Descriptions** (e.g., `Album`, `EP`, `Reissue`). Other details, such as `24-bit` or the bitrate of an MP3 (`320 kbps` by default), go into the free-text field.
 6. **Submit to Discogs:** Click **Submit to Discogs** to create your draft. A new tab will open with the Discogs release editor. If Discogs does not confirm the draft (e.g., on a timeout), check your drafts before submitting again: it may already exist.
 
 ## Installation
@@ -175,6 +181,8 @@ Compiled By, Artwork, Producer, Mastered By, Written-By
 
 - [**Tampermonkey**](https://www.tampermonkey.net): Chrome, Microsoft Edge, Safari, Opera Next, and Firefox
 - [**Violentmonkey**](https://violentmonkey.github.io): Chrome, Microsoft Edge, and Firefox
+
+The widget is built for Chrome 123, Firefox 152 and newer versions.
 
 ### Install the Script
 
@@ -187,9 +195,17 @@ Found a bug or have a feature request?
 [![**Report a Bug**](https://img.shields.io/badge/Report_a_Bug-Issue-ffc107.svg?style=for-the-badge&logo=github)](https://github.com/denis-g/userscript-discogs-submitter/issues/new?template=bug_report.yml)
 [![**Feature Request**](https://img.shields.io/badge/Feature-Request-17a2b8.svg?style=for-the-badge&logo=github)](https://github.com/denis-g/userscript-discogs-submitter/issues/new?template=feature_request.yml)
 
+## Contributing
+
+The development setup, the coding rules and the steps to add a store are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Hall of Fame
 
 <img src="https://contrib.rocks/image?repo=denis-g/userscript-discogs-submitter" alt="Contributors" />
+
+## License
+
+[MIT](LICENSE.md)
 
 ---
 

@@ -9,11 +9,12 @@
 
 ## Verification
 <!-- List the steps you took to verify your changes. Include tests, build commands, and any manual testing. -->
-- [ ] Code follows the "no-abbreviation" rule.
-- [ ] JSDoc is present for new methods/functions.
-- [ ] `npm run typecheck` passed.
-- [ ] `npm run lint` passed.
-- [ ] `npm run test:run` passed (and new tests included).
+- [ ] The code follows the no-abbreviation rule.
+- [ ] New exported functions, interfaces and public methods have JSDoc.
+- [ ] The changes are covered by tests.
+- [ ] `npm run typecheck` passes.
+- [ ] `npm run lint` passes.
+- [ ] `npm run test:run` passes.
 
 ## Additional Context
 <!-- Add any other context or screenshots about the PR here. -->
