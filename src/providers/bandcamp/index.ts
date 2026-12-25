@@ -8,6 +8,9 @@ import { escapeRegExp } from '@/utils/regex';
 import { cleanString } from '@/utils/string';
 import { isWebarchive, matchUrls } from '@/utils/url';
 
+/** The release date line of the store, e.g. "released April 14, 2023"; archived pages may have the day first. */
+const RELEASE_DATE_PATTERN = /\brelease[sd]\s+((?:[a-z]+\s+\d{1,2},|\d{1,2}\s+[a-z]+)\s+\d{4})/i;
+
 /**
  * Builds a case-insensitive regex that captures the value following any of the given prefixes.
  * Each prefix is regex-escaped and its internal whitespace made flexible (`\s+`), so
@@ -25,7 +28,7 @@ function buildPrefixRegex(prefixes: string[]): RegExp {
 /**
  * Builds a case-insensitive regex that captures a catalog-number-shaped token following any of
  * the given prefixes. Unlike {@link buildPrefixRegex}, the capture is bounded to a single token
- * (e.g. `DDD113`) so a prefix embedded mid-sentence (e.g. in a prose "about" blurb) doesn't
+ * (e.g. `CAT001`) so a prefix embedded mid-sentence (e.g. in a prose "about" blurb) doesn't
  * swallow the rest of the sentence.
  *
  * @param prefixes - Catalog-number prefixes to match (e.g. `['Cat.', 'Catalog Number']`).
@@ -46,22 +49,25 @@ function buildCatalogRegex(prefixes: string[]): RegExp {
 function extractCatalogNumber(items: string[]): string | null {
   const catPrefixes = [
     'Catalog Number',
-    'Calalog No',
+    'Catalog No.',
+    'Catalog No',
     'Catalogue N°',
-    'Release Catalog No',
     'Cat.#',
     'Cat#',
     'CatNo',
     'Cat.no',
     'Cat. Number',
     'Cat. No.',
+    'Cat. No',
+    'Cat No.',
+    'Cat No',
     'Cat.',
     'Catalog#',
     'Catalog #',
     'Catalogue Number',
     'Catalogue #',
+    'Catalogue No.',
     'Catalogue No',
-    'Cat No.',
   ];
   const catRegex = buildCatalogRegex(catPrefixes);
   const bracketedCatRegex = /\[([A-Z0-9-]{3,15})\]/;
@@ -71,7 +77,8 @@ function extractCatalogNumber(items: string[]): string | null {
     // Try standard prefixes
     const match = element.match(catRegex);
 
-    if (match?.[1]) {
+    // A bare "No" in front of a lowercase word is prose: "catalog no longer available"
+    if (match?.[1] && !/\b[Nn][Oo]\s+[a-z]+[./-]*$/.test(match[0])) {
       labelNumber = cleanString(match[1]);
 
       return true;
@@ -89,11 +96,11 @@ function extractCatalogNumber(items: string[]): string | null {
     return false;
   });
 
-  // 3. Fallback: search for something that LOOKS like a catalog number
+  // Fall back to a line that looks like a catalog number
   if (!labelNumber) {
     const suspectedCat = items.find(item => /^[A-Z0-9]{3,10}-\d{1,5}$/.test(item) || /^[A-Z]{2,4}\d{3,6}$/.test(item));
 
-    if (suspectedCat && suspectedCat.length < 20) {
+    if (suspectedCat) {
       labelNumber = suspectedCat;
     }
   }
@@ -102,13 +109,12 @@ function extractCatalogNumber(items: string[]): string | null {
 }
 
 /**
- * Extracts label name from credits and about items.
+ * Extracts the label name that follows a label prefix.
  *
- * @param items - Array of about strings.
- * @param credits - Array of credits strings.
+ * @param items - Lines of the description and the credits.
  * @returns The parsed label name or null.
  */
-function extractLabelName(items: string[], credits: string[]): string | null {
+function extractLabelName(items: string[]): string | null {
   const labelPrefixes = ['Label', 'Released on', 'Record Label'];
   const labelRegex = buildPrefixRegex(labelPrefixes);
   let albumLabel: string | null = null;
@@ -127,10 +133,6 @@ function extractLabelName(items: string[], credits: string[]): string | null {
     return false;
   });
 
-  if (!albumLabel && credits.length) {
-    albumLabel = credits.find(item => item.length > 1) || null;
-  }
-
   return albumLabel;
 }
 
@@ -142,7 +144,7 @@ function extractLabelName(items: string[], credits: string[]): string | null {
  * @returns The normalized duration string, or an empty string if not found.
  */
 function extractSingleTrackDuration(): string {
-  const domDuration = getTextFromTag('.time_total') || getTextFromTag('.time, .time.secondaryText');
+  const domDuration = getTextFromTag('.time_total') || getTextFromTag('.time');
 
   if (domDuration) {
     const normalized = normalizeDuration(domDuration);
@@ -173,7 +175,7 @@ function extractSingleTrackDuration(): string {
   }
 
   try {
-    const windowTralbum = (globalThis as any).unsafeWindow?.TralbumData;
+    const windowTralbum = (unsafeWindow as typeof unsafeWindow & { TralbumData?: { trackinfo?: { duration?: number }[] } }).TralbumData;
     const trackDuration = windowTralbum?.trackinfo?.[0]?.duration;
 
     if (trackDuration != null) {
@@ -226,7 +228,7 @@ export const bandcamp: StoreAdapter = {
     'https://*.bandcamp.com/album/*',
     'https://*.bandcamp.com/track/*',
     // The archived URL preserves the original scheme + port (e.g. `http://...bandcamp.com:80/album/`),
-    // so allow anything between `.com` and `/album/` or `/track/` to swallow the port segment.
+    // so allow anything between `.com` and `/album/` or `/track/` to swallow the port segment
     'https://web.archive.org/web/*/*://*.bandcamp.com*/album/*',
     'https://web.archive.org/web/*/*://*.bandcamp.com*/track/*',
   ),
@@ -238,7 +240,7 @@ export const bandcamp: StoreAdapter = {
       ? getTextFromTag('#tralbumArt img[itemprop="image"]', null, 'src')
       : getTextFromTag('a.popupImage img', null, 'src');
     const albumCover = isWebarchive()
-      ? getTextFromTag('#tralbumArt img[itemprop="image"]', null, 'src')
+      ? smallCover
       : getTextFromTag('a.popupImage', null, 'href');
     const albumExtraArtists: ArtistCredit[] = [];
     const about = getManyTextFromTags('.tralbum-about', null, true);
@@ -259,17 +261,18 @@ export const bandcamp: StoreAdapter = {
     const albumArtists = normalizeMainArtists(
       isWebarchive()
         // Older snapshots expose the artist as schema.org microdata; newer snapshots mirror the
-        // live layout, so fall back to the same `#name-section` heading the live branch reads.
+        // live layout, so fall back to the same `#name-section` heading the live branch reads
         ? getTextFromTag('[itemtype*="MusicGroup"] meta[itemprop="name"]', null, 'content') || getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type')
         : getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type') || getTextFromTag('#band-name-location .title'),
       albumExtraArtists,
     );
-    const albumTitle = normalizeAlbumTitle(getTextFromTag('#name-section .trackTitle'), albumExtraArtists);
+    const rawTitle = getTextFromTag('#name-section .trackTitle');
+    const albumTitle = normalizeAlbumTitle(rawTitle, albumExtraArtists);
     let albumTracks: TrackData[] = Array.from(document.querySelectorAll('#track_table .track_row_view')).map((track, index) => {
       const trackPosition = `${index + 1}`;
       const trackExtraArtists: ArtistCredit[] = [];
       const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(getTextFromTag('.title > span, .title > a', track), albumArtists, trackExtraArtists);
-      const trackDuration = normalizeDuration(getTextFromTag('.time, .time.secondaryText', track));
+      const trackDuration = normalizeDuration(getTextFromTag('.time', track));
 
       return {
         pos: trackPosition,
@@ -281,54 +284,52 @@ export const bandcamp: StoreAdapter = {
       };
     });
 
-    if (albumTracks.length === 0) {
-      const rawTrackTitle = getTextFromTag('#name-section .trackTitle');
+    if (albumTracks.length === 0 && rawTitle) {
+      const trackExtraArtists: ArtistCredit[] = [];
+      const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists);
+      const trackDuration = extractSingleTrackDuration();
 
-      if (rawTrackTitle) {
-        const trackExtraArtists: ArtistCredit[] = [];
-        const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(rawTrackTitle, albumArtists, trackExtraArtists);
-        const trackDuration = extractSingleTrackDuration();
-
-        albumTracks = [
-          {
-            pos: '1',
-            extraartists: trackExtraArtists,
-            artists: trackArtists,
-            title: trackTitle,
-            duration: trackDuration,
-            bpm: trackBpm,
-          },
-        ];
-      }
+      albumTracks = [
+        {
+          pos: '1',
+          extraartists: trackExtraArtists,
+          artists: trackArtists,
+          title: trackTitle,
+          duration: trackDuration,
+          bpm: trackBpm,
+        },
+      ];
     }
 
     const location = document.querySelector('#band-name-location');
     let albumLabel = location ? getTextFromTag('.title', location) : null;
-    let labelNumber = null;
     const aboutItems = about.flatMap(credit => credit.split(/\r?\n/).map(line => cleanString(line)).filter(Boolean) as string[]);
     const creditItems = credits.flatMap(credit => credit.split(/\r?\n/).map(line => cleanString(line)).filter(Boolean) as string[]);
     const combinedItems = [...aboutItems, ...creditItems];
-
-    labelNumber = extractCatalogNumber(combinedItems);
+    const labelNumber = extractCatalogNumber(combinedItems);
 
     if (!albumLabel) {
-      albumLabel = extractLabelName(combinedItems, creditItems);
+      albumLabel = extractLabelName(combinedItems);
     }
 
     if (!albumLabel) {
       albumLabel = getTextFromTag('[itemprop="publisher"]');
     }
 
-    let albumReleased = normalizeReleaseDate(
-      isWebarchive()
-        // Newer snapshots keep the "released …" line in `.tralbum-credits` (matched first, since the
-        // generic `.tralbumData` class also tags the dateless `.tralbum-about` block); older snapshots
-        // only carry `.tralbumData`, so keep it as the fallback.
-        ? getTextFromTag('.tralbum-credits') || getTextFromTag('.tralbumData')
-        : getTextFromTag('.tralbum-credits'),
-    );
+    if (!albumLabel) {
+      albumLabel = creditItems.find(item => item.length > 1 && !RELEASE_DATE_PATTERN.test(item)) ?? null;
+    }
 
-    // Discard release dates before Bandcamp's September 2008 launch — they are unreliable
+    const releaseText = isWebarchive()
+      // Newer snapshots keep the "released ..." line in `.tralbum-credits` (matched first, since the
+      // generic `.tralbumData` class also tags the dateless `.tralbum-about` block); older snapshots
+      // only carry `.tralbumData`, so keep it as the fallback
+      ? getTextFromTag('.tralbum-credits') || getTextFromTag('.tralbumData')
+      : getTextFromTag('.tralbum-credits');
+    // The credits may name other dates, e.g. of the recording
+    let albumReleased = normalizeReleaseDate(releaseText?.match(RELEASE_DATE_PATTERN)?.[1] ?? releaseText);
+
+    // Discard release dates before Bandcamp's September 2008 launch: they are unreliable
     if (albumReleased) {
       const dateParts = albumReleased.split('-');
       const year = Number.parseInt(dateParts[0], 10);

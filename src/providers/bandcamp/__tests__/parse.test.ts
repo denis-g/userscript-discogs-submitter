@@ -14,19 +14,19 @@ describe('bandcamp provider', () => {
     delete (globalThis as any).unsafeWindow;
   });
 
-  it('should match web.archive.org URLs that preserve the original port (e.g. :80)', () => {
+  it('matches web.archive.org URLs that preserve the original port (e.g. :80)', () => {
     const archivedWithPort = 'https://web.archive.org/web/timestamp/http://example.bandcamp.com:80/album/title';
 
     expect(bandcamp.test(archivedWithPort)).toBe(true);
   });
 
-  it('should match live and archived track URLs', () => {
+  it('matches live and archived track URLs', () => {
     expect(bandcamp.test('https://example.bandcamp.com/track/track-title')).toBe(true);
     expect(bandcamp.test('https://web.archive.org/web/timestamp/https://example.bandcamp.com/track/track-title')).toBe(true);
     expect(bandcamp.test('https://web.archive.org/web/timestamp/http://example.bandcamp.com:80/track/track-title')).toBe(true);
   });
 
-  it('should parse basic album data from DOM', async () => {
+  it('parses basic album data from the DOM', async () => {
     document.body.innerHTML = `
       <div id="name-section">
         <h2 class="trackTitle" itemprop="name">Album Title</h2>
@@ -64,7 +64,7 @@ describe('bandcamp provider', () => {
     expect(result.tracks[1].duration).toBe('4:00');
   });
 
-  it('should handle missing label by falling back to publisher', async () => {
+  it('falls back to the publisher when the label is missing', async () => {
     document.body.innerHTML = `
       <span itemprop="publisher">Publisher Name</span>
     `;
@@ -74,7 +74,37 @@ describe('bandcamp provider', () => {
     expect(result.label).toBe('Publisher Name');
   });
 
-  it('should read release date from .tralbumData on a web.archive.org snapshot', async () => {
+  it('prefers the publisher to a line of the credits for a missing label', async () => {
+    document.body.innerHTML = `
+      <span itemprop="publisher">Publisher Name</span>
+      <div class="tralbum-credits">released April 14, 2023<br>Imprint Name</div>
+    `;
+
+    const result = await bandcamp.parse();
+
+    expect(result.label).toBe('Publisher Name');
+  });
+
+  it('does not take the release date line of the credits for the label', async () => {
+    document.body.innerHTML = '<div class="tralbum-credits">released April 14, 2023<br>Imprint Name</div>';
+
+    const result = await bandcamp.parse();
+
+    expect(result.label).toBe('Imprint Name');
+  });
+
+  it.each([
+    ['the "released" line, not a later date', 'released August 5, 2024<br>Recorded in May 2023', '2024-08-05'],
+    ['the whole credits without a "released" line', 'Recorded in May 2023', '2023-05-00'],
+  ])('reads the release date from %s', async (_case, credits, expected) => {
+    document.body.innerHTML = `<div class="tralbum-credits">${credits}</div>`;
+
+    const result = await bandcamp.parse();
+
+    expect(result.released).toBe(expected);
+  });
+
+  it('reads the release date from .tralbumData on a web.archive.org snapshot', async () => {
     stubWebarchiveUrl();
     document.body.innerHTML = `
       <div id="name-section">
@@ -90,7 +120,7 @@ describe('bandcamp provider', () => {
     expect(result.released).toBe('2026-04-13');
   });
 
-  it('should read release date from .tralbum-credits on a newer web.archive.org snapshot', async () => {
+  it('reads the release date from .tralbum-credits on a newer web.archive.org snapshot', async () => {
     stubWebarchiveUrl();
     document.body.innerHTML = `
       <div id="name-section">
@@ -105,7 +135,7 @@ describe('bandcamp provider', () => {
     expect(result.released).toBe('2023-04-14');
   });
 
-  it('should read artist from #name-section on a newer web.archive.org snapshot', async () => {
+  it('reads the artist from #name-section on a newer web.archive.org snapshot', async () => {
     stubWebarchiveUrl();
     document.body.innerHTML = `
       <div id="name-section">
@@ -119,7 +149,7 @@ describe('bandcamp provider', () => {
     expect(result.artists[0].name).toBe('Artist Name');
   });
 
-  it('should read cover from #tralbumArt on a web.archive.org snapshot', async () => {
+  it('reads the cover from #tralbumArt on a web.archive.org snapshot', async () => {
     stubWebarchiveUrl();
     document.body.innerHTML = `
       <div id="name-section">
@@ -136,7 +166,7 @@ describe('bandcamp provider', () => {
     expect(result.cover).toBe('https://example.com/cover.jpg');
   });
 
-  it('should read artist from schema.org MusicGroup meta on a web.archive.org snapshot', async () => {
+  it('reads the artist from schema.org MusicGroup meta on a web.archive.org snapshot', async () => {
     stubWebarchiveUrl();
     document.body.innerHTML = `
       <div id="name-section">
@@ -193,12 +223,12 @@ describe('bandcamp provider', () => {
         <div id="name-section">
           <h2 class="trackTitle" itemprop="name">Track Title</h2>
         </div>
-        <div class="tralbum-about">Straight from the depths of Artist Name's imagination comes the "Track Title" EP (with the appropriate 'lucky' catalog number DDD113). Each track inspired by a theme.</div>
+        <div class="tralbum-about">Artist Name presents the "Track Title" EP (with the catalog number CAT001). It has four tracks.</div>
       `;
 
       const result = await bandcamp.parse();
 
-      expect(result.number).toBe('DDD113');
+      expect(result.number).toBe('CAT001');
     });
 
     it('extracts the catalog number from its own dedicated credits line', async () => {
@@ -225,6 +255,38 @@ describe('bandcamp provider', () => {
       const result = await bandcamp.parse();
 
       expect(result.number).toBe('CAT001');
+    });
+
+    it.each([
+      'Catalog No: CAT001',
+      'Catalog No. CAT001',
+      'Catalogue No. CAT001',
+      'Cat. No: CAT001',
+      'Cat No: CAT001',
+      'Catalog No : CAT001',
+      'Catalogue No - CAT001',
+    ])('reads the catalog number after every spelling of its prefix: %s', async (line) => {
+      document.body.innerHTML = `<div class="tralbum-credits">${line}</div>`;
+
+      const result = await bandcamp.parse();
+
+      expect(result.number).toBe('CAT001');
+    });
+
+    it('reads a catalog number without digits after a bare "No"', async () => {
+      document.body.innerHTML = '<div class="tralbum-credits">Catalogue No ABC-DEF</div>';
+
+      const result = await bandcamp.parse();
+
+      expect(result.number).toBe('ABC-DEF');
+    });
+
+    it('takes no catalog number from prose where "no" is a word', async () => {
+      document.body.innerHTML = '<div class="tralbum-credits">This part of the catalog no longer has a store.</div>';
+
+      const result = await bandcamp.parse();
+
+      expect(result.number).toBeNull();
     });
   });
 
