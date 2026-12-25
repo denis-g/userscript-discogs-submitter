@@ -89,7 +89,8 @@
   font-size: 10px;
 }
 
-.discogs-submitter__copyright__link {
+/* Two classes: a store's `a:link` is stronger than one (Amazon Music). */
+.discogs-submitter__copyright .discogs-submitter__copyright__link {
   color: currentColor;
 
   &:hover {

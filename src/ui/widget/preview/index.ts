@@ -184,7 +184,10 @@ export class PreviewController {
       const target = event.target;
 
       if (target instanceof HTMLTextAreaElement && target.classList.contains('is-edit')) {
-        this.autosizeTextarea(target);
+        // A growing role takes the width of the name next to it, whose text then needs more lines
+        target.closest('.discogs-submitter__results__field')
+          ?.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit')
+          .forEach(textarea => this.autosizeTextarea(textarea));
       }
     });
   }

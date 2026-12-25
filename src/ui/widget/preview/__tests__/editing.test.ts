@@ -368,6 +368,18 @@ describe('preview editing', () => {
     expect(submit().released).toBe('2024');
   });
 
+  it('fits the artist name again while the role next to it is typed', async () => {
+    await click('Add credit');
+
+    const [role] = getFields('extraartists.role');
+    const [name] = getFields('extraartists.name');
+
+    Object.defineProperty(name, 'scrollHeight', { value: 45 });
+    role.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(name.style.height).toBe('45px');
+  });
+
   it('discards every edit on "restore all"', async () => {
     await edit('title', 'New Title');
     await edit('tracks.title', 'New Track', 1);

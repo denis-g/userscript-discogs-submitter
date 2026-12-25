@@ -17,6 +17,8 @@
 }
 
 .discogs-submitter__textarea {
+  /* The store's page may stretch every textarea (Amazon Music). */
+  width: auto;
   max-width: 100%;
   field-sizing: content;
   resize: none;

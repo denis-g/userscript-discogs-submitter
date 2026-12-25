@@ -87,6 +87,12 @@
   text-align: center;
 }
 
+/* A long artist name next to the role takes its space: the role wraps between words, never inside one. */
+.discogs-submitter__textarea.is-role {
+  min-width: min-content;
+  word-break: normal;
+}
+
 .discogs-submitter__date {
   display: inline-flex;
   position: relative;
