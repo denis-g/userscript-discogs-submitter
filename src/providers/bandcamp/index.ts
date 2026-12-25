@@ -324,10 +324,6 @@ export const bandcamp: StoreAdapter = {
       albumLabel = getTextFromTag('[itemprop="publisher"]');
     }
 
-    if (!albumLabel) {
-      albumLabel = creditItems.find(item => item.length > 1 && !RELEASE_DATE_PATTERN.test(item)) ?? null;
-    }
-
     const releaseText = isWebarchive()
       // Newer snapshots keep the "released ..." line in `.tralbum-credits` (matched first, since the
       // generic `.tralbumData` class also tags the dateless `.tralbum-about` block); older snapshots

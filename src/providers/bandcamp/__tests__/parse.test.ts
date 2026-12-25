@@ -97,23 +97,16 @@ describe('bandcamp provider', () => {
     expect(result.label).toBe('Publisher Name');
   });
 
-  it('prefers the publisher to a line of the credits for a missing label', async () => {
+  it('leaves the label empty when the page names none, whatever the credits start with', async () => {
     document.body.innerHTML = `
-      <span itemprop="publisher">Publisher Name</span>
-      <div class="tralbum-credits">released April 14, 2023<br>Imprint Name</div>
+      <div id="name-section"><h2 class="trackTitle">Album Title</h2></div>
+      <div class="tralbum-credits">released April 13, 2026<br>
+        ----------<br>
+        Mastered by Someone
+      </div>
     `;
 
-    const result = await bandcamp.parse();
-
-    expect(result.label).toBe('Publisher Name');
-  });
-
-  it('does not take the release date line of the credits for the label', async () => {
-    document.body.innerHTML = '<div class="tralbum-credits">released April 14, 2023<br>Imprint Name</div>';
-
-    const result = await bandcamp.parse();
-
-    expect(result.label).toBe('Imprint Name');
+    expect((await bandcamp.parse()).label).toBeNull();
   });
 
   it.each([
