@@ -1,8 +1,11 @@
 import type { PreviewRenderOptions } from './types';
-import type { ArtistCredit, DiscogsPayloadData, ReleaseData } from '@/types';
+import type { DiscogsPayloadData, ReleaseData } from '@/types';
 import { ALLOWED_COUNTRIES, NO_CATALOG_NUMBER, RELEASE_TYPES } from '@/config';
 import { renderTemplate } from '@/libs/template';
 import template from './template.html?raw';
+
+/** The fields of the release with a restore button of their own. */
+const RESTORABLE_FIELDS = ['title', 'label', 'number', 'released', 'country', 'notes', 'submissionNotes'];
 
 /**
  * Builds the preview template's data object from the prepared payload and edit state,
@@ -13,14 +16,14 @@ import template from './template.html?raw';
  * @param options - UI configuration (selected format/descriptions/free text, supported formats).
  * @param container - Target DOM node receiving the rendered fragment.
  * @param editedData - The current edited release data (used to populate editable fields).
- * @param addedEntries - Set of artist/credit entries the user added; they cannot be restored.
+ * @param canRestore - Tells by the path of a field in `editedData` whether it differs from its parsed value.
  */
 export function renderFragment(
   release: DiscogsPayloadData,
   options: PreviewRenderOptions,
   container: HTMLElement,
   editedData: ReleaseData,
-  addedEntries: WeakSet<ArtistCredit>,
+  canRestore: (_path: string) => boolean,
 ): void {
   const { selectedFormat, selectedDescriptions, formatText, supports } = options;
   const tracks = release.tracks || [];
@@ -30,11 +33,12 @@ export function renderFragment(
   const showTrackArtists = tracks.some(track => (track.artists || []).length > 0);
   const data = {
     ...release,
+    canRestore: Object.fromEntries(RESTORABLE_FIELDS.map(field => [field, canRestore(field)])),
     releaseArtists: releaseArtists.map((artist, index) => ({
       ...artist,
       _index: index,
       _last: index === releaseArtists.length - 1,
-      _canRestore: !addedEntries.has(artist),
+      _canRestore: canRestore(`artists.${index}.name`),
       // A release must keep at least one artist, so the last remaining one cannot be removed
       _canRemove: releaseArtists.length > 1,
     })),
@@ -46,7 +50,7 @@ export function renderFragment(
     rawExtraartists: (editedData.extraartists || []).map((credit, index) => ({
       ...credit,
       _index: index,
-      _canRestore: !addedEntries.has(credit),
+      _canRestore: canRestore(`extraartists.${index}.name`),
     })),
     rawNotes: editedData.notes,
     rawSubmissionNotes: editedData.submissionNotes,
@@ -75,17 +79,18 @@ export function renderFragment(
           _trackIndex: trackIndex,
           _index: artistIndex,
           _last: artistIndex === (rawTrack?.artists || []).length - 1,
-          _canRestore: !addedEntries.has(artist),
+          _canRestore: canRestore(`tracks.${trackIndex}.artists.${artistIndex}.name`),
         })),
         // Track-level credits from editedData
         trackExtraartists: (rawTrack?.extraartists || []).map((credit, creditIndex) => ({
           ...credit,
           _trackIndex: trackIndex,
           _index: creditIndex,
-          _canRestore: !addedEntries.has(credit),
+          _canRestore: canRestore(`tracks.${trackIndex}.extraartists.${creditIndex}.name`),
         })),
         showTrackArtists,
         _index: trackIndex,
+        _canRestore: canRestore(`tracks.${trackIndex}.title`),
       };
     }),
   };

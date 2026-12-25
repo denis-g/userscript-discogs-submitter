@@ -1,12 +1,4 @@
-<div class="discogs-submitter__header__cover">
-  <var data-if="thumb">
-    <img class="discogs-submitter__header__cover__image" data-attr="src:thumb" alt="" />
-  </var>
-
-  <var data-if="!thumb">
-    <svg class="discogs-submitter__header__cover__logo" aria-hidden="true"><use href="#ds-icon-logo"></use></svg>
-  </var>
-</div>
+<div class="discogs-submitter__header__cover"></div>
 
 <div class="discogs-submitter__header__content">
   <div class="discogs-submitter__header__title">
@@ -14,8 +6,16 @@
   </div>
 
   <div class="discogs-submitter__header__actions">
-    <div class="discogs-submitter__button is-to-left" role="button" tabindex="0" aria-label="Dock widget to left side">Move to left</div>
-    <div class="discogs-submitter__button is-to-right" role="button" tabindex="0" aria-label="Dock widget to right side">Move to right</div>
+    <select class="is-theme" data-value="themeChoice" aria-label="Theme">
+      <option value="light" data-icon="sun">Light</option>
+      <option value="dark" data-icon="moon">Dark</option>
+      <option value="auto" data-icon="circle-half">Auto</option>
+    </select>
+    <select class="is-dock" data-value="dockSide" aria-label="Dock side">
+      <option value="left" data-icon="dock-left">Left</option>
+      <option value="right" data-icon="dock-right">Right</option>
+      <option value="bottom" data-icon="dock-bottom">Bottom</option>
+    </select>
     <svg class="discogs-submitter__button is-icon is-large is-close" role="button" tabindex="0" title="Close widget" aria-label="Close widget"><use href="#ds-icon-close"></use></svg>
   </div>
 </div>

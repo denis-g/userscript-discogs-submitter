@@ -34,6 +34,7 @@ export class InjectButton {
   public setPosition(side: DockSide): void {
     this.element.classList.toggle('is-position-left', side === 'left');
     this.element.classList.toggle('is-position-right', side === 'right');
+    this.element.classList.toggle('is-position-bottom', side === 'bottom');
   }
 
   /**

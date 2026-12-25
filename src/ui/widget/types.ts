@@ -14,6 +14,7 @@ import type { DiscogsPayload, ReleaseData, StoreAdapter } from '@/types';
  * - `currentPayload`: last `mapToPayload(...)` output cached for submit.
  * - `selectedFormat` / `selectedDescriptions` / `formatText`: UI-driven format choices that feed
  *   into the next `mapToPayload` call.
+ * - `isFormatTextEdited`: the user typed or cleared `formatText`, so a change of the format keeps it.
  */
 export interface WidgetState {
   currentDigitalStore: StoreAdapter | null;
@@ -23,6 +24,7 @@ export interface WidgetState {
   selectedFormat: string | null;
   selectedDescriptions: string[];
   formatText: string;
+  isFormatTextEdited: boolean;
 }
 
 /**
@@ -39,6 +41,7 @@ export function createWidgetState(): WidgetState {
     selectedFormat: null,
     selectedDescriptions: [],
     formatText: '',
+    isFormatTextEdited: false,
   };
 }
 

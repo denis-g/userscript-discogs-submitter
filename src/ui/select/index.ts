@@ -4,6 +4,9 @@ import { getRequiredElement } from '@/utils/dom';
 import templateItem from './template-item.html?raw';
 import template from './template.html?raw';
 
+/** The gap between the trigger and the open list in the styles, and the outline of the list. */
+const LIST_MARGIN_PX = 8;
+
 /**
  * Prepares a text for the search: no case, no accents, every word after a single space.
  *
@@ -20,7 +23,9 @@ function toSearchable(text: string): string {
  * Enhances a standard HTMLSelectElement (single or multiple) with a custom, interactive UI
  * inspired by modern design patterns (tags for multiple, clean dropdown for single).
  * A `data-search` attribute adds a search field to the list; its value is the placeholder.
- * The `aria-label` of the select names the custom UI.
+ * The `aria-label` of the select names the custom UI. A `data-icon` attribute on every option (the id
+ * of the icon without `ds-icon-`) turns the trigger into an icon button with the icon of the choice,
+ * which grows into a column of icons.
  *
  * @example
  * ```typescript
@@ -33,8 +38,12 @@ export class Select {
   private static readonly instances = new WeakMap<Node, Select>();
   /** Number of the selects created so far; keeps the element IDs unique on the page. */
   private static createdCount = 0;
+  /** The select whose list was opened last. */
+  private static opened: Select | null = null;
 
   private readonly isMultiple: boolean;
+  private readonly hasIcons: boolean;
+  private readonly name: string;
   private readonly placeholderText: string;
   private readonly listId: string;
 
@@ -43,7 +52,8 @@ export class Select {
   /** One element per option of the select, in the same order. */
   private readonly items: HTMLElement[];
   private readonly search: HTMLInputElement | null;
-  private readonly placeholder: HTMLElement;
+  /** The text of the trigger; one with an icon has none. */
+  private readonly placeholder: HTMLElement | null;
   /** Counter of the further selected options; only a multiple select has it. */
   private readonly count: HTMLElement | null;
 
@@ -56,14 +66,17 @@ export class Select {
    */
   constructor(private readonly select: HTMLSelectElement) {
     this.isMultiple = select.multiple;
+    this.hasIcons = Boolean(select.options[0]?.dataset.icon);
+    this.name = select.getAttribute('aria-label') ?? '';
     this.placeholderText = select.dataset.placeholder || (this.isMultiple ? 'Select options...' : 'Select an option...');
     this.listId = `${USERSCRIPT.ID}-select-${++Select.createdCount}`;
 
     const wrapper = document.createElement('div');
 
     renderTemplate(template, {
-      containerClass: this.isMultiple ? 'is-multiple' : '',
-      label: select.getAttribute('aria-label'),
+      containerClass: `${this.isMultiple ? 'is-multiple' : ''} ${this.hasIcons ? 'is-icons' : ''}`,
+      label: this.name || null,
+      hasIcons: this.hasIcons,
       listId: this.listId,
       placeholder: this.placeholderText,
       count: '',
@@ -73,7 +86,7 @@ export class Select {
 
     this.container = wrapper.firstElementChild as HTMLElement;
     this.label = getRequiredElement(this.container, '.discogs-submitter__select__label');
-    this.placeholder = getRequiredElement(this.container, '.discogs-submitter__select__placeholder');
+    this.placeholder = this.container.querySelector('.discogs-submitter__select__placeholder');
     this.count = this.container.querySelector('.discogs-submitter__select__count');
     this.search = this.container.querySelector('.discogs-submitter__select__search');
     this.items = this.renderItems();
@@ -102,6 +115,8 @@ export class Select {
         id: `${this.listId}-option-${index}`,
         value: option.value,
         text: option.text,
+        iconHref: this.hasIcons ? `#ds-icon-${option.dataset.icon}` : null,
+        iconLabel: this.hasIcons ? option.text : null,
         isMultiple: this.isMultiple,
       }, options);
     });
@@ -118,6 +133,7 @@ export class Select {
 
       item.classList.toggle('is-selected', selected);
       item.setAttribute('aria-selected', String(selected));
+      item.querySelector('.discogs-submitter__checkbox use')?.setAttribute('href', selected ? '#ds-icon-square-check' : '#ds-icon-square');
     });
 
     this.updateLabel();
@@ -178,13 +194,25 @@ export class Select {
   }
 
   /**
-   * Shows the first selected option, or the placeholder, and the number of the further ones.
+   * Shows the first selected option, or the placeholder, and the number of the further ones. A
+   * trigger with an icon has no text, so its name holds the choice.
    */
   private updateLabel(): void {
     const selectedOptions = Array.from(this.select.options).filter(option => option.selected);
+    const text = selectedOptions[0]?.text ?? this.placeholderText;
 
-    this.placeholder.textContent = selectedOptions[0]?.text ?? this.placeholderText;
-    this.placeholder.classList.toggle('is-selected', selectedOptions.length > 0);
+    if (this.hasIcons) {
+      const label = `${this.name}: ${text}`;
+
+      this.label.setAttribute('title', label);
+      this.label.setAttribute('aria-label', label);
+      getRequiredElement(this.label, 'use').setAttribute('href', `#ds-icon-${selectedOptions[0]?.dataset.icon}`);
+    }
+
+    if (this.placeholder) {
+      this.placeholder.textContent = text;
+      this.placeholder.classList.toggle('is-selected', selectedOptions.length > 0);
+    }
 
     if (this.count) {
       this.count.textContent = selectedOptions.length > 1 ? `+${selectedOptions.length - 1}` : '';
@@ -197,14 +225,7 @@ export class Select {
   private bindEvents(): void {
     this.items.forEach((item, index) => item.addEventListener('click', () => this.selectOption(index)));
 
-    this.label.addEventListener('click', (event) => {
-      const arrow = (event.target as HTMLElement).closest('.discogs-submitter__select__arrow');
-      const placeholder = (event.target as HTMLElement).closest('.discogs-submitter__select__placeholder');
-
-      if (arrow || placeholder || event.target === this.label) {
-        this.toggleDropdown();
-      }
-    });
+    this.label.addEventListener('click', () => this.toggleDropdown());
 
     this.label.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -297,7 +318,9 @@ export class Select {
    */
   private openDropdown(): void {
     this.isOpen = true;
+    Select.opened = this;
 
+    this.placeList();
     this.container.classList.add('is-open');
     this.setListInert(false);
     this.label.setAttribute('aria-expanded', 'true');
@@ -307,6 +330,43 @@ export class Select {
     document.addEventListener('click', this.handleOutsideClick);
 
     this.search?.focus();
+  }
+
+  /**
+   * Lets the list open upward when it does not fit below the trigger and there is more room above, and
+   * makes it no higher than that room: the areas around the select that scroll or hide their overflow
+   * would cut it off.
+   */
+  private placeList(): void {
+    const list = getRequiredElement(this.container, '.discogs-submitter__select__list');
+
+    this.container.classList.remove('is-upward');
+    list.style.maxHeight = '';
+
+    const trigger = this.container.getBoundingClientRect();
+    let areaTop = 0;
+    let areaBottom = window.innerHeight;
+
+    for (let parent = this.container.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowY !== 'visible') {
+        const area = parent.getBoundingClientRect();
+
+        areaTop = Math.max(areaTop, area.top);
+        areaBottom = Math.min(areaBottom, area.bottom);
+      }
+    }
+
+    // `offsetTop`, unlike the position on the screen, does not count the transition of the closed list
+    const roomBelow = areaBottom - (trigger.top + this.container.clientTop + list.offsetTop) - LIST_MARGIN_PX;
+    const roomAbove = trigger.top - areaTop - LIST_MARGIN_PX;
+    const isUpward = list.offsetHeight > roomBelow && roomAbove > roomBelow;
+    const room = isUpward ? roomAbove : roomBelow;
+
+    this.container.classList.toggle('is-upward', isUpward);
+
+    if (list.offsetHeight > room) {
+      list.style.maxHeight = `${Math.max(room, 0)}px`;
+    }
   }
 
   /**
@@ -324,6 +384,11 @@ export class Select {
    */
   private closeDropdown(): void {
     this.isOpen = false;
+
+    // A click on the trigger of another list has already opened that one
+    if (Select.opened === this) {
+      Select.opened = null;
+    }
 
     if (this.search) {
       // The closed list is hidden, and a hidden field would drop the focus to the page
@@ -374,6 +439,13 @@ export class Select {
 
     this.refresh();
     this.select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  /**
+   * Closes the open list, if there is one: its place and height fit only the size and the page it was opened with.
+   */
+  public static closeOpen(): void {
+    Select.opened?.closeDropdown();
   }
 
   /**

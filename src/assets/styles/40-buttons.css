@@ -55,14 +55,11 @@
   }
 
   &.is-danger {
-    background: rgba(var(--ds-color-warning), 1);
-    color: rgba(var(--ds-color-black), 1);
+    background: rgba(var(--ds-palette-secondary-color), 0.08);
 
     &:hover {
-      outline: 2px solid rgba(var(--ds-color-warning), 1);
-      outline-offset: 2px;
-      background: rgba(var(--ds-color-black), 1);
-      color: rgba(var(--ds-color-warning), 1);
+      background: rgba(var(--ds-color-error), 0.15);
+      color: rgba(var(--ds-color-error), 1);
     }
   }
 }

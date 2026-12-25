@@ -6,45 +6,80 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: var(--ds-gap);
+  gap: 16px;
   visibility: hidden;
   opacity: 0;
-  z-index: -1;
+  z-index: 10;
   backdrop-filter: blur(5px);
-  transition: all 1s ease;
-  background: rgba(var(--ds-palette-primary-color), 0.8);
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+  background: rgba(var(--ds-palette-primary-color), 0.85);
   width: 100%;
   height: 100%;
 
   &.is-loading {
     visibility: visible;
     opacity: 1;
-    z-index: 10;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
 .discogs-submitter__loader__icon {
-  animation: ds-spinner 0.5s linear infinite;
-  width: 4em;
-  height: 4em;
+  animation: ds-spinner 1.8s linear infinite;
+  width: 72px;
+  height: 72px;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 .discogs-submitter__loader__cover {
-  animation: ds-pulse 2s ease-in-out infinite;
-  /* The pulse makes the cover larger, and its outline must not reach the label. */
-  margin-bottom: var(--ds-gap);
-  outline: 2px solid rgba(var(--ds-palette-secondary-color), 1);
-  outline-offset: 2px;
-  border: 2px solid rgba(var(--ds-palette-primary-color), 1);
+  outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
+  box-shadow: 0 6px 24px rgba(var(--ds-color-black), 0.3);
+  border: 1px solid rgba(var(--ds-palette-primary-color), 1);
   border-radius: var(--ds-radius);
   background: var(--ds-thumb-url) no-repeat 50%;
   background-size: cover;
-  width: 15em;
-  height: 15em;
+  width: 140px;
+  height: 140px;
   object-fit: cover;
+}
+
+.discogs-submitter__loader__bar {
+  position: relative;
+  border-radius: 2px;
+  background: rgba(var(--ds-palette-secondary-color), 0.12);
+  width: 140px;
+  height: 3px;
+  overflow: hidden;
+
+  &::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    animation: ds-slide 1.2s ease-in-out infinite;
+    border-radius: inherit;
+    background: rgba(var(--ds-color-primary), 1);
+    width: 40%;
+    content: '';
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      opacity: 0.5;
+      animation: none;
+      width: 100%;
+    }
+  }
 }
 
 .discogs-submitter__loader__label {
   color: rgba(var(--ds-palette-secondary-color), 1);
-  font-size: 12px;
+  font-size: 14px;
 }

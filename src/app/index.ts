@@ -44,8 +44,6 @@ export class App {
     mountSvgSprite();
     this.widget.init();
 
-    this.injectButton.setPosition('right');
-
     this.bindEvents();
 
     this.observer.start({

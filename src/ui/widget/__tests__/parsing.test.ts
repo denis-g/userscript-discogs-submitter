@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ReleaseData, StoreAdapter } from '@/types';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Widget } from '..';
 
 function createRelease(title: string): ReleaseData {
@@ -50,6 +50,16 @@ function getShownTitle(): string | undefined {
 
 function getStatus(): Element | null {
   return document.querySelector('.discogs-submitter__status');
+}
+
+/** Finds the button of a header menu by the name of the menu. */
+function getMenuTrigger(name: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`.discogs-submitter__header [role="combobox"][aria-label^="${name}"]`);
+}
+
+/** Chooses an option in a menu of the header. */
+function chooseInMenu(value: string): void {
+  document.querySelector<HTMLElement>(`.discogs-submitter__header [role="option"][data-value="${value}"]`)?.click();
 }
 
 /** Clicks the submit button; the returned function lets the pending Discogs request time out. */
@@ -109,6 +119,159 @@ describe('widget parsing', () => {
 
     expect(document.querySelector('.discogs-submitter__loader__cover')).toBeNull();
     expect(document.querySelector('.discogs-submitter__loader__icon')).not.toBeNull();
+  });
+
+  it('shows the logo and not the previous cover while a reopened release is parsed', async () => {
+    const store: StoreAdapter = {
+      id: 'test',
+      test: () => true,
+      supports: { formats: ['WAV'] },
+      parse: async () => ({ ...createRelease('Album Title'), thumb: 'https://example.com/cover.jpg' }),
+    };
+
+    widget.open(store);
+    await settle();
+
+    widget.open(createPendingStore('Album Title').store);
+
+    expect(document.querySelector('.discogs-submitter__loader__cover')).toBeNull();
+    expect(document.querySelector('.discogs-submitter__loader__icon')).not.toBeNull();
+  });
+
+  it('docks the widget to the side chosen in the menu and keeps the choice and the focus with a new cover', async () => {
+    const getSides = () => document.querySelector('.discogs-submitter')?.className.match(/is-position-\w+/g);
+    const trigger = getMenuTrigger('Dock side');
+
+    expect(trigger?.getAttribute('aria-label')).toBe('Dock side: Right');
+
+    trigger?.focus();
+    chooseInMenu('bottom');
+
+    expect(getSides()).toEqual(['is-position-bottom']);
+    expect(document.activeElement).toBe(trigger);
+
+    widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => ({ ...createRelease('Album Title'), thumb: 'https://example.com/cover.jpg' }) });
+    await settle();
+
+    expect(getMenuTrigger('Dock side')?.getAttribute('aria-label')).toBe('Dock side: Bottom');
+    expect(document.activeElement).toBe(trigger);
+
+    chooseInMenu('left');
+
+    expect(getSides()).toEqual(['is-position-left']);
+  });
+
+  describe('saved look', () => {
+    let saved: Record<string, unknown>;
+    let systemTheme: EventTarget & { matches: boolean };
+    const isDark = () => document.querySelector('.discogs-submitter')?.classList.contains('is-dark');
+    const getThemeTrigger = () => getMenuTrigger('Theme');
+
+    /** Starts the widget as on a new page and returns the side its hook got. */
+    function restart(): unknown {
+      const onPositionChange = vi.fn();
+
+      document.body.innerHTML = '';
+      new Widget({ onPositionChange }).init();
+
+      return onPositionChange.mock.lastCall?.[0];
+    }
+
+    function setSystemTheme(isSystemDark: boolean): void {
+      systemTheme.matches = isSystemDark;
+      systemTheme.dispatchEvent(new Event('change'));
+    }
+
+    beforeEach(() => {
+      saved = {};
+      systemTheme = Object.assign(new EventTarget(), { matches: false });
+
+      vi.stubGlobal('GM_getValue', (name: string) => saved[name]);
+      vi.stubGlobal('GM_setValue', (name: string, value: unknown) => {
+        saved[name] = value;
+      });
+      vi.spyOn(window, 'matchMedia').mockImplementation(() => systemTheme as unknown as MediaQueryList);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it.each([['left', 'Left'], ['bottom', 'Bottom']])('docks the widget and its button to the saved side on the next start: %s', (side, name) => {
+      expect(restart()).toBe('right');
+
+      chooseInMenu(side);
+
+      expect(restart()).toBe(side);
+      expect(document.querySelector('.discogs-submitter')?.className.match(/is-position-\w+/g)).toEqual([`is-position-${side}`]);
+      expect(getMenuTrigger('Dock side')?.getAttribute('aria-label')).toBe(`Dock side: ${name}`);
+    });
+
+    it('follows the system theme until the user chooses one, also on the next start', () => {
+      restart();
+      expect(isDark()).toBe(false);
+      expect(getThemeTrigger()?.getAttribute('aria-label')).toBe('Theme: Auto');
+
+      setSystemTheme(true);
+      expect(isDark()).toBe(true);
+
+      chooseInMenu('light');
+      expect(isDark()).toBe(false);
+
+      setSystemTheme(false);
+      setSystemTheme(true);
+      expect(isDark()).toBe(false);
+
+      restart();
+      expect(isDark()).toBe(false);
+      expect(getThemeTrigger()?.getAttribute('aria-label')).toBe('Theme: Light');
+
+      chooseInMenu('auto');
+      expect(isDark()).toBe(true);
+    });
+
+    it('finds the theme of the page again when it opens, before the one of the system', () => {
+      const widget = new Widget();
+
+      widget.init();
+      expect(isDark()).toBe(false);
+
+      document.body.style.backgroundColor = 'rgb(20, 20, 20)';
+      widget.open(createPendingStore('Album Title').store);
+      expect(isDark()).toBe(true);
+
+      chooseInMenu('light');
+      expect(isDark()).toBe(false);
+
+      document.body.removeAttribute('style');
+    });
+
+    it('keeps an open theme menu and its focus when the cover changes', async () => {
+      const widget = new Widget();
+
+      widget.init();
+
+      const trigger = getThemeTrigger();
+
+      trigger?.focus();
+      trigger?.click();
+
+      widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => ({ ...createRelease('Album Title'), thumb: 'https://example.com/cover.jpg' }) });
+      await settle();
+
+      expect(document.querySelector('.discogs-submitter__header__cover__image')).not.toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      expect(getThemeTrigger()?.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('starts with the defaults when the saved values are broken', () => {
+      saved = { 'dock-side': 'top', 'theme': 5 };
+      systemTheme.matches = true;
+
+      expect(restart()).toBe('right');
+      expect(isDark()).toBe(true);
+    });
   });
 
   it.each([
@@ -195,6 +358,21 @@ describe('widget parsing', () => {
     expect(getShownField('number')).toBe(shownNumber);
   });
 
+  it.each([
+    ['the About card', '.discogs-submitter__button.is-about'],
+    ['a header menu', '.discogs-submitter__header [role="combobox"]'],
+  ])('leaves %s closed for the release of the next page', (_name, selector) => {
+    const trigger = document.querySelector(selector)!;
+
+    trigger.dispatchEvent(new Event('click', { bubbles: true }));
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    widget.reset();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('keeps the failure of a submission until the user sees it when the page changes meanwhile', async () => {
     const submitted = createPendingStore('Submitted Release');
     const next = createPendingStore('Next Release');
@@ -258,6 +436,62 @@ describe('widget parsing', () => {
     await retried.finish();
 
     expect(getStatus()?.classList.contains('is-success')).toBe(true);
+  });
+
+  it('keeps the failure of a submission on screen when an edit empties a field, until "Restore all"', async () => {
+    const { store, finish } = createPendingStore('Submitted Release');
+
+    widget.open(store);
+    await finish();
+    await submitAndHold()();
+
+    const label = document.querySelector<HTMLTextAreaElement>('textarea[data-field="label"]')!;
+
+    label.value = '';
+    label.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(getStatus()?.classList.contains('is-error')).toBe(true);
+    expect(getStatus()?.textContent).not.toContain('Empty fields');
+
+    document.querySelector<HTMLElement>('.discogs-submitter__actions .is-danger')?.dispatchEvent(new Event('click'));
+
+    expect(getStatus()?.classList.contains('is-success')).toBe(true);
+  });
+
+  it('shows the cover while sending and keeps the warning of its failed upload after an edit', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('GM_openInTab', () => {});
+
+    // The upload of a cover that is not on the web is refused without a request
+    const release = { ...createRelease('Album Title'), thumb: 'https://example.com/cover.jpg', cover: 'data:image/png;base64,' };
+
+    widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => release });
+    await settle();
+
+    let request: any;
+
+    vi.useFakeTimers();
+    vi.stubGlobal('GM_xmlhttpRequest', (config: any) => {
+      request = config;
+    });
+    document.querySelector<HTMLElement>('.discogs-submitter__actions .is-primary')?.click();
+
+    expect(document.querySelector('.discogs-submitter__loader__cover')).not.toBeNull();
+
+    request.onload({ status: 200, response: { id: 42 }, responseText: '' });
+    // Every step of a submission stays on screen for a minimum time
+    await vi.runAllTimersAsync();
+
+    const label = document.querySelector<HTMLTextAreaElement>('textarea[data-field="label"]')!;
+
+    label.value = '';
+    label.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(getStatus()?.textContent).toContain('cover upload failed');
+
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('keeps loading a reopened release when its submission fails meanwhile', async () => {

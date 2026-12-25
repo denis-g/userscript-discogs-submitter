@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    setupFiles: ['./vitest.setup.ts'],
     pool: 'threads',
     // Shared workers leak module mocks and running observers from one test file into the next
     isolate: true,

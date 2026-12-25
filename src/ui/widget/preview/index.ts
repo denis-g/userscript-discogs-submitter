@@ -1,11 +1,11 @@
 import type { WidgetState } from '../types';
-import type { ArtistCredit, DiscogsPayload, ReleaseData } from '@/types';
-import { DEFAULT_FILE_FORMAT } from '@/config';
+import type { ArtistCredit, DiscogsPayload, ReleaseData, TrackData } from '@/types';
+import { DEFAULT_FILE_FORMAT, NO_CATALOG_NUMBER } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
-import { resolveFormatText } from '@/domain/normalizers/format';
+import { get24BitFormats, getDefaultFormatText, resolveFormatText } from '@/domain/normalizers/format';
 import { Select } from '@/ui/select';
 import { getRequiredElement } from '@/utils/dom';
-import { cloneDeep, getValueByPath, setValueByPath } from '@/utils/object';
+import { getValueByPath, setValueByPath } from '@/utils/object';
 import { handleFieldKeydown } from './keyboard';
 import { keepFocus, patchChildren } from './patch';
 import { renderFragment } from './renderer';
@@ -16,8 +16,11 @@ import { resolveCollectionPath, resolveEntryRemoval, resolvePath } from './resol
  * sibling controllers (header, status, submit button) without coupling them to preview internals.
  */
 export interface PreviewControllerHooks {
-  /** Called after every successful preview render so the shell can update the header, status, and submit button. */
-  onRendered: (_rawJson: string) => void;
+  /**
+   * Called after every successful preview render so the shell can update the header, status, and submit button.
+   * Gets the payload as JSON and the number of empty fields that Discogs needs.
+   */
+  onRendered: (_rawJson: string, _emptyFieldCount: number) => void;
 }
 
 /** What a button of the preview does. */
@@ -35,19 +38,60 @@ function isSameName(left: string | undefined, right: string): boolean {
 }
 
 /**
+ * Pairs the artists of the release with the same ones of a track, in any order.
+ *
+ * @param releaseArtists - The artists of the release.
+ * @param trackArtists - The artists of the track.
+ * @returns The entry of the track by the one of the release, or `null` when the artists differ.
+ */
+function linkArtists(releaseArtists: ArtistCredit[], trackArtists: ArtistCredit[]): Map<ArtistCredit, ArtistCredit> | null {
+  const links = new Map<ArtistCredit, ArtistCredit>();
+  const rest = [...trackArtists];
+
+  for (const artist of releaseArtists) {
+    const index = rest.findIndex(other => isSameName(other.name, artist.name));
+
+    if (index === -1) {
+      return null;
+    }
+
+    links.set(artist, rest.splice(index, 1)[0]);
+  }
+
+  return rest.length ? null : links;
+}
+
+/**
+ * Counts the fields that Discogs needs and that are empty: the title, the label and the track titles.
+ * The template marks the same fields with `is-check`.
+ *
+ * @param release - The release with the edits of the user.
+ * @returns The number of the empty ones.
+ */
+function countEmptyFields(release: ReleaseData): number {
+  return [release.title, release.label, ...release.tracks.map(track => track.title)].filter(value => !value).length;
+}
+
+/**
  * Owns the preview pane: maps `editedData` into the Discogs payload, renders the HTML,
- * wires field-level edit/restore handlers, and renames an edited artist in the whole release,
- * credits included.
+ * wires field-level edit/restore handlers, renames an edited artist in the whole release, credits
+ * included, and repeats the other edits of the release artists in the tracks that had the same ones.
  */
 export class PreviewController {
   private readonly state: WidgetState;
   private readonly contentElement: HTMLElement;
   private readonly hooks: PreviewControllerHooks;
-  /** Artist/credit entries the user added this session; tracked by reference so they never show a restore button. */
-  private readonly addedEntries = new WeakSet<ArtistCredit>();
-  /** The parsed state of every artist/credit entry: its index changes when another one is removed. */
+  /**
+   * The parsed state of every artist/credit entry: its index changes when another one is removed.
+   * An entry the user added has none.
+   */
   private originals = new WeakMap<ArtistCredit, ArtistCredit>();
-  /** The data `originals` was built for. */
+  /**
+   * The tracks parsed with the artists of the release, which follow its edits: each release artist
+   * with its entry in the track. Adding or removing an artist in a track takes it out of here.
+   */
+  private readonly followers = new Map<TrackData, Map<ArtistCredit, ArtistCredit>>();
+  /** The data `originals` and `followers` were built for. */
   private originalsSource: ReleaseData | null = null;
   /** The last name of an entry the user cleared: typing the new one still renames the same artist. */
   private readonly clearedNames = new WeakMap<ArtistCredit, string>();
@@ -55,6 +99,8 @@ export class PreviewController {
   private isRenderHeld = false;
   /** An edit was stored while the render was held and is not rendered yet. */
   private isRenderPending = false;
+  /** The key held now has used a button, which may have moved the focus to a field. */
+  private isButtonKeyHeld = false;
 
   /**
    * @param state - Shared widget state (read+write).
@@ -94,7 +140,7 @@ export class PreviewController {
       },
       fresh,
       this.state.editedData,
-      this.addedEntries,
+      path => this.canRestore(path),
     );
 
     keepFocus(this.contentElement, () => patchChildren(this.contentElement, fresh));
@@ -103,9 +149,9 @@ export class PreviewController {
       Select.init(getRequiredElement<HTMLSelectElement>(this.contentElement, selector));
     }
 
-    this.contentElement.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit').forEach(textarea => this.autosizeTextarea(textarea));
+    this.autosizeAll();
 
-    this.hooks.onRendered(rawJsonString);
+    this.hooks.onRendered(rawJsonString, countEmptyFields(this.state.editedData));
   }
 
   /**
@@ -147,7 +193,17 @@ export class PreviewController {
     this.contentElement.addEventListener('keydown', (event) => {
       const target = event.target as HTMLElement;
 
+      this.isButtonKeyHeld &&= event.repeat;
+
       if (target.classList.contains('is-edit')) {
+        // The key must not type into the field that got the focus from the button
+        if (this.isButtonKeyHeld) {
+          event.preventDefault();
+          event.stopPropagation();
+
+          return;
+        }
+
         handleFieldKeydown(event);
 
         // The edit is reported while the focus is on its way: a render now could remove the next control
@@ -167,6 +223,7 @@ export class PreviewController {
           event.preventDefault();
 
           if (!event.repeat) {
+            this.isButtonKeyHeld = true;
             this.runAction(action.kind, action.button);
           }
         }
@@ -185,11 +242,20 @@ export class PreviewController {
 
       if (target instanceof HTMLTextAreaElement && target.classList.contains('is-edit')) {
         // A growing role takes the width of the name next to it, whose text then needs more lines
-        target.closest('.discogs-submitter__results__field')
-          ?.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit')
-          .forEach(textarea => this.autosizeTextarea(textarea));
+        this.autosizeTextareas(target.closest('.discogs-submitter__results__field')?.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit') ?? []);
       }
     });
+
+    // Another dock side or a resized window gives the fields another width, and their text other lines
+    let width = 0;
+
+    new ResizeObserver(() => {
+      if (this.contentElement.offsetWidth !== width) {
+        width = this.contentElement.offsetWidth;
+
+        this.autosizeAll();
+      }
+    }).observe(this.contentElement);
   }
 
   /**
@@ -238,6 +304,18 @@ export class PreviewController {
   }
 
   /**
+   * Gives the free text of the selected format that a release has until the user edits it.
+   *
+   * @returns The default text, empty for a format without one.
+   */
+  private getDefaultFormatText(): string {
+    return getDefaultFormatText(
+      this.state.selectedFormat || DEFAULT_FILE_FORMAT,
+      get24BitFormats(this.state.editedData, this.state.currentDigitalStore?.supports),
+    );
+  }
+
+  /**
    * Stores the changed format, descriptions or field and renders the result.
    *
    * @param event - The `change` event of a control in the preview.
@@ -247,6 +325,10 @@ export class PreviewController {
 
     if (target.classList.contains('is-format')) {
       this.state.selectedFormat = (target as HTMLSelectElement).value;
+
+      if (!this.state.isFormatTextEdited) {
+        this.state.formatText = this.getDefaultFormatText();
+      }
 
       this.render();
     }
@@ -258,9 +340,11 @@ export class PreviewController {
       this.render();
     }
     else if (target.classList.contains('is-edit') && this.state.editedData) {
-      const value = (target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
+      const { value } = target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const isBlank = target.classList.contains('is-check') && !value.trim();
 
-      this.updateEditedData(target, value);
+      // Spaces alone leave a needed field empty
+      this.updateEditedData(target, isBlank ? '' : value);
 
       // Pressing a button leaves the edited field first: a render now could move the button away
       // from the pointer before its click. The payload does not wait: "Submit" may come before the render.
@@ -275,15 +359,42 @@ export class PreviewController {
   }
 
   /**
-   * Grows an editable `<textarea>` to fit its content: long values wrap and the field expands
+   * Fits the height of every field to its text. The fields are lower while they are measured, which
+   * would move a preview scrolled to its end: every pane gets its position back.
+   */
+  private autosizeAll(): void {
+    const panes = [this.contentElement, ...this.contentElement.querySelectorAll('.discogs-submitter__results, .discogs-submitter__results__tracks')];
+    const positions = panes.map(pane => pane.scrollTop);
+
+    this.autosizeTextareas(this.contentElement.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit'));
+
+    panes.forEach((pane, index) => {
+      pane.scrollTop = positions[index];
+    });
+  }
+
+  /**
+   * Grows editable textareas to fit their content: long values wrap and the field expands
    * vertically instead of overflowing. Resetting `height` to `auto` first lets the field also
    * shrink when content is removed. This is the cross-browser fallback for `field-sizing: content`.
+   * All heights are read before the first one is written: the browser then lays the page out once,
+   * not once per field.
    *
-   * @param textarea - The editable textarea to size.
+   * @param textareas - The editable textareas to size.
    */
-  private autosizeTextarea(textarea: HTMLTextAreaElement): void {
-    textarea.style.height = 'auto';
-    textarea.style.height = `${textarea.scrollHeight}px`;
+  private autosizeTextareas(textareas: Iterable<HTMLTextAreaElement>): void {
+    const fields = Array.from(textareas);
+
+    fields.forEach((field) => {
+      field.style.height = 'auto';
+    });
+
+    // `scrollHeight` has no borders, the height of the field includes them
+    const heights = fields.map(field => field.scrollHeight + field.offsetHeight - field.clientHeight);
+
+    fields.forEach((field, index) => {
+      field.style.height = `${heights[index]}px`;
+    });
   }
 
   /**
@@ -312,7 +423,7 @@ export class PreviewController {
       return { kind: 'date', button: dateButton as HTMLElement };
     }
 
-    const restoreButton = target.closest('.discogs-submitter__results__field .discogs-submitter__button');
+    const restoreButton = target.closest('.discogs-submitter__button.is-restore');
 
     if (restoreButton) {
       return { kind: 'restore', button: restoreButton as HTMLElement };
@@ -344,7 +455,7 @@ export class PreviewController {
 
   /**
    * Pairs the entries of freshly parsed (or fully restored) data with their originals, while both
-   * still have the same order.
+   * still have the same order, and finds the tracks that follow the artists of the release.
    */
   private collectOriginals(): void {
     const { editedData, originalData } = this.state;
@@ -370,6 +481,41 @@ export class PreviewController {
       pair(holder.artists, original?.artists);
       pair(holder.extraartists, original?.extraartists);
     }
+
+    this.followers.clear();
+
+    for (const track of editedData.tracks) {
+      const links = linkArtists(editedData.artists ?? [], track.artists ?? []);
+
+      if (links) {
+        this.followers.set(track, links);
+      }
+    }
+  }
+
+  /**
+   * Lets a track keep its artists from now on, whatever changes in the release.
+   *
+   * @param arrayPath - The path of the collection the user added an entry to or removed one from.
+   */
+  private stopFollowing(arrayPath: string): void {
+    const trackPath = arrayPath.match(/^(tracks\.\d+)\.artists$/)?.[1];
+    const track = trackPath && getValueByPath<TrackData>(this.state.editedData, trackPath);
+
+    if (!track) {
+      return;
+    }
+
+    // An artist added in the release that never had a name would not get one here
+    for (const linked of this.followers.get(track)?.values() ?? []) {
+      const isNameless = !linked.name.trim() && !this.originals.has(linked) && !this.clearedNames.has(linked);
+
+      if (isNameless && track.artists.includes(linked)) {
+        track.artists.splice(track.artists.indexOf(linked), 1);
+      }
+    }
+
+    this.followers.delete(track);
   }
 
   /**
@@ -391,7 +537,26 @@ export class PreviewController {
   }
 
   /**
-   * Puts the parsed value back into the field of a "restore" button and re-renders.
+   * Tells whether a field needs a restore button: its value on the screen differs from the parsed one.
+   *
+   * @param path - The dot-notation path of the field in `editedData`.
+   * @returns False for an unchanged field and for an entry the user added.
+   */
+  private canRestore(path: string): boolean {
+    const originalValue = this.getOriginalValue(path);
+
+    if (originalValue === undefined && this.getNamedEntry(path)) {
+      return false;
+    }
+
+    const toShown = (value: unknown) => value || (path === 'number' ? NO_CATALOG_NUMBER : '');
+
+    return toShown(getValueByPath(this.state.editedData, path)) !== toShown(originalValue);
+  }
+
+  /**
+   * Puts the parsed value back into the field of a "restore" button and re-renders. The button is
+   * gone then, so the focus goes to its field.
    *
    * @param element - The restore button sharing its sibling field's `data-field`/index metadata.
    */
@@ -402,27 +567,22 @@ export class PreviewController {
       return;
     }
 
-    if (path === 'formatText') {
-      this.state.formatText = '';
+    const originalValue = this.getOriginalValue(path);
+    const entry = this.getNamedEntry(path);
+
+    if (entry && typeof originalValue === 'string') {
+      this.restoreArtist(entry, originalValue);
     }
     else {
-      const originalValue = this.getOriginalValue(path);
-      const entry = this.getNamedEntry(path);
-
-      if (entry && typeof originalValue === 'string') {
-        this.restoreArtist(entry, originalValue);
-      }
-      else {
-        // Deep copy for object values (e.g. an entire track) so subsequent edits don't mutate originalData
-        const valueToRestore = typeof originalValue === 'object' && originalValue !== null
-          ? cloneDeep(originalValue)
-          : originalValue;
-
-        setValueByPath(this.state.editedData, path, valueToRestore);
-      }
+      setValueByPath(this.state.editedData, path, originalValue);
     }
 
+    const field = element.closest('.discogs-submitter__results__field')
+      ?.querySelector<HTMLElement>(`textarea[data-field="${element.dataset.field}"], [role="combobox"]`);
+
     this.render();
+
+    field?.focus();
   }
 
   /**
@@ -451,8 +611,18 @@ export class PreviewController {
 
     const entry: ArtistCredit = arrayPath.endsWith('extraartists') ? { name: '', role: '' } : { name: '', join: ',' };
 
-    this.addedEntries.add(entry);
     collection.push(entry);
+
+    if (arrayPath === 'artists') {
+      for (const [track, links] of this.followers) {
+        const linked = { ...entry };
+
+        track.artists.push(linked);
+        links.set(entry, linked);
+      }
+    }
+
+    this.stopFollowing(arrayPath);
 
     this.render();
 
@@ -482,9 +652,36 @@ export class PreviewController {
     const collection = getValueByPath<ArtistCredit[]>(this.state.editedData, removal.arrayPath);
 
     if (Array.isArray(collection)) {
-      collection.splice(removal.index, 1);
+      const [entry] = collection.splice(removal.index, 1);
+
+      // Only an artist of the release has linked entries
+      for (const [track, links] of this.followers) {
+        const linked = links.get(entry);
+
+        if (linked) {
+          track.artists.splice(track.artists.indexOf(linked), 1);
+          links.delete(entry);
+          this.closeArtists(track.artists);
+        }
+      }
+
+      this.stopFollowing(removal.arrayPath);
+      this.closeArtists(collection);
 
       this.render();
+    }
+  }
+
+  /**
+   * Gives the last artist the default join: the artist it led to is gone, and its field with it.
+   *
+   * @param artists - The artists or credits left after a removal; credits have no join.
+   */
+  private closeArtists(artists: ArtistCredit[]): void {
+    const last = artists.at(-1);
+
+    if (last?.join) {
+      last.join = ',';
     }
   }
 
@@ -503,6 +700,7 @@ export class PreviewController {
 
     if (path === 'formatText') {
       this.state.formatText = value;
+      this.state.isFormatTextEdited = resolveFormatText(this.state.selectedFormat, value) !== this.getDefaultFormatText();
     }
     else {
       const entry = this.getNamedEntry(path);
@@ -511,9 +709,52 @@ export class PreviewController {
         this.renameArtist(entry, value);
       }
       else {
+        this.changeLinkedJoins(path, value);
+
         setValueByPath(this.state.editedData, path, value);
       }
     }
+  }
+
+  /**
+   * Changes the join of a release artist in the tracks that follow the release, unless a track
+   * joins the artist in its own way.
+   *
+   * @param path - The dot-notation path of the edited field, which may be any other one.
+   * @param value - The new join.
+   */
+  private changeLinkedJoins(path: string, value: string): void {
+    const entryPath = path.match(/^(artists\.\d+)\.join$/)?.[1];
+    const entry = entryPath && getValueByPath<ArtistCredit>(this.state.editedData, entryPath);
+
+    if (!entry) {
+      return;
+    }
+
+    for (const links of this.followers.values()) {
+      const linked = links.get(entry);
+
+      if (linked && linked.join === entry.join) {
+        linked.join = value;
+      }
+    }
+  }
+
+  /**
+   * Finds the entries added together with a given one, in the release and in the tracks that follow
+   * it: they have no name to be found by until the first of them is named.
+   *
+   * @param entry - An entry without a name.
+   * @returns The entries of the same artist that have no name either.
+   */
+  private getBlankPeers(entry: ArtistCredit): ArtistCredit[] {
+    const pairs = Array.from(this.followers.values()).flatMap(links => Array.from(links));
+    const releaseEntry = pairs.find(pair => pair.includes(entry))?.[0];
+
+    return pairs
+      .filter(([artist]) => artist === releaseEntry)
+      .flat()
+      .filter(peer => !peer.name.trim());
   }
 
   /**
@@ -530,7 +771,7 @@ export class PreviewController {
 
   /**
    * Collects the entries with the name of the given one from the whole release: its artists, the
-   * track artists and all credits. An entry without a name has no namesakes.
+   * track artists and all credits. An entry that never had a name has only the ones added with it.
    *
    * @param entry - The entry the user edits or restores.
    * @returns The entries with that name, the given one included unless its name is cleared.
@@ -539,8 +780,12 @@ export class PreviewController {
     const { editedData } = this.state;
     const name = entry.name.trim() ? entry.name : this.clearedNames.get(entry) ?? '';
 
-    if (!editedData || !name) {
+    if (!editedData) {
       return [];
+    }
+
+    if (!name) {
+      return this.getBlankPeers(entry);
     }
 
     return [editedData, ...editedData.tracks]
@@ -580,7 +825,8 @@ export class PreviewController {
     for (const namesake of this.getNamesakes(entry)) {
       const parsedName = this.originals.get(namesake)?.name;
 
-      if (parsedName && isSameName(parsedName, originalName)) {
+      // An empty parsed name counts too: a page without an artist gives one to the release and the tracks
+      if (parsedName !== undefined && isSameName(parsedName, originalName)) {
         namesake.name = parsedName;
       }
     }

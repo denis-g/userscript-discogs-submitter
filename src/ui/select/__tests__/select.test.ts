@@ -113,6 +113,30 @@ describe('select', () => {
     expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('File format');
   });
 
+  it.each([
+    ['downward when the list fits below', { trigger: 110, upward: false, maxHeight: '' }],
+    ['upward when it fits only above', { trigger: 350, upward: true, maxHeight: '' }],
+    ['downward and shorter when there is more room below, but not enough', { trigger: 230, upward: false, maxHeight: '138px' }],
+  ])('opens %s of the scroll area around it', (_case, { trigger, upward, maxHeight }) => {
+    createSelect();
+
+    const area = document.querySelector<HTMLElement>('body > div')!;
+    const container = document.querySelector<HTMLElement>('.discogs-submitter__select')!;
+    const list = document.querySelector<HTMLElement>('.discogs-submitter__select__list')!;
+
+    // An area from 100 to 400 in a window that is much higher; the trigger is 24 high, the list 200
+    area.style.overflowY = 'auto';
+    vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 300));
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, trigger, 100, 24));
+    Object.defineProperty(list, 'offsetTop', { value: 24 });
+    Object.defineProperty(list, 'offsetHeight', { value: 200 });
+
+    getLabel().click();
+
+    expect(container.classList.contains('is-upward')).toBe(upward);
+    expect(list.style.maxHeight).toBe(maxHeight);
+  });
+
   describe('keyboard', () => {
     it('opens on the selected option, moves with the arrows and chooses on Enter', () => {
       const select = createSelect();
@@ -154,6 +178,41 @@ describe('select', () => {
 
       press(label, 'Escape');
       expect(isOpen()).toBe(false);
+    });
+
+    it('shows an empty checkbox at an option that is not chosen and a checked one after the choice', () => {
+      document.body.innerHTML = '<div><select multiple><option value="EP" selected>EP</option><option value="Album">Album</option></select></div>';
+
+      Select.init(document.querySelector('select')!);
+
+      const getIcons = (): (string | null)[] => Array.from(document.querySelectorAll('.discogs-submitter__checkbox use'), icon => icon.getAttribute('href'));
+
+      expect(getIcons()).toEqual(['#ds-icon-square-check', '#ds-icon-square']);
+
+      document.querySelectorAll<HTMLElement>('.discogs-submitter__select__list__item').forEach(item => item.click());
+
+      expect(getIcons()).toEqual(['#ds-icon-square', '#ds-icon-square-check']);
+    });
+
+    it('names and shows the choice on a trigger that has only an icon', () => {
+      document.body.innerHTML = '<div><select aria-label="Theme"><option value="light" data-icon="sun">Light</option><option value="dark" data-icon="moon">Dark</option></select></div>';
+
+      Select.init(document.querySelector('select')!);
+
+      const label = getLabel();
+      const getIcon = (): string | null | undefined => label.querySelector('use')?.getAttribute('href');
+
+      expect([label.getAttribute('aria-label'), getIcon()]).toEqual(['Theme: Light', '#ds-icon-sun']);
+
+      label.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(isOpen()).toBe(true);
+
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.discogs-submitter__select__list__item'));
+
+      expect(items.map(item => item.getAttribute('aria-label'))).toEqual(['Light', 'Dark']);
+
+      items[1].click();
+      expect([label.getAttribute('aria-label'), getIcon()]).toEqual(['Theme: Dark', '#ds-icon-moon']);
     });
 
     it('does not open and close the list again and again while a key is held', () => {

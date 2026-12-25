@@ -1,0 +1,117 @@
+.discogs-submitter__about {
+  display: flex;
+  /* Keeps the place at the end of the row while the other buttons are hidden. */
+  margin-left: auto;
+
+  /* Looks like a hovered button. */
+  .discogs-submitter__button.is-about[aria-expanded='true'] {
+    background: rgba(var(--ds-palette-secondary-color), 1);
+    color: rgba(var(--ds-palette-primary-color), 1);
+  }
+}
+
+.discogs-submitter__about__card {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 3;
+  outline: none;
+  box-shadow: 0 4px 16px rgba(var(--ds-color-black), 0.25);
+  border: 1px solid rgba(var(--ds-palette-secondary-color), 0.35);
+  border-radius: var(--ds-radius);
+  background: rgba(var(--ds-palette-primary-color), 1);
+  padding: 16px 16px 10px;
+  width: 280px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.discogs-submitter.is-dark .discogs-submitter__about__card {
+  --ds-color-primary: 72, 201, 155;
+}
+
+.discogs-submitter__about__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.discogs-submitter__about__logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.discogs-submitter__about__name {
+  font-weight: bold;
+  font-size: 15px;
+}
+
+.discogs-submitter__about__version {
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+.discogs-submitter__about__text {
+  margin: 12px 0;
+}
+
+.discogs-submitter__about__links {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+/* Two classes: a store's `a:link` is stronger than one (Amazon Music). */
+.discogs-submitter__about .discogs-submitter__about__link {
+  color: rgba(var(--ds-color-primary), 1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:hover {
+    text-decoration: none;
+  }
+}
+
+.discogs-submitter__about__credit {
+  margin-top: 14px;
+  border-top: 1px solid rgba(var(--ds-palette-secondary-color), 0.15);
+  padding-top: 8px;
+  font-size: 11px;
+  text-align: center;
+
+  .discogs-submitter__about__link {
+    color: currentColor;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.discogs-submitter__about__heart {
+  display: inline-block;
+  vertical-align: middle;
+  animation: ds-pulse 1s ease-in-out infinite;
+  color: rgba(var(--ds-color-error), 1);
+  font-family: var(--ds-font-monospace);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes ds-pulse {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.2);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}

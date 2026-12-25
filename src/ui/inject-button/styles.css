@@ -9,6 +9,10 @@
     drop-shadow(0 0 2px rgba(var(--ds-palette-secondary-color), 1));
   transition: all 0.5s ease;
 
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   &.is-position-left {
     left: 0;
 
@@ -48,6 +52,33 @@
 
     &.is-hidden {
       transform: translate(100%, -50%);
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  &.is-position-bottom {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    transform: translate(-50%, 0);
+
+    .discogs-submitter__button.is-inject {
+      mask:
+        radial-gradient(
+            var(--ds-radius) at var(--ds-radius) 0,
+            rgba(var(--ds-color-black), 0) 98%,
+            rgba(var(--ds-color-black), 1) 101%
+          )
+          calc(-1 * var(--ds-radius)) 100% / 100% var(--ds-radius) repeat-x,
+        conic-gradient(rgba(var(--ds-color-black), 1) 0 0) padding-box;
+      border-radius: 50% 50% 0 0;
+      border-inline: var(--ds-radius) solid rgba(var(--ds-color-black), 0);
+      border-block: 0;
+    }
+
+    &.is-hidden {
+      transform: translate(-50%, 100%);
       opacity: 0;
       pointer-events: none;
     }

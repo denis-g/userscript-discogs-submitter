@@ -2,19 +2,24 @@ import type { WidgetState } from './types';
 import type { DockSide, StoreAdapter } from '@/types';
 import { DEFAULT_COUNTRY, DEFAULT_FILE_FORMAT, USERSCRIPT, VARIOUS_ARTIST_NAME } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
-import { extractFormatFromTitle } from '@/domain/normalizers/format';
+import { extractFormatFromTitle, get24BitFormats, getDefaultFormatText } from '@/domain/normalizers/format';
 import { isDistributor, normalizeLabel } from '@/domain/normalizers/label';
+import { loadSetting, saveSetting } from '@/libs/storage';
 import { renderTemplate } from '@/libs/template';
+import { Select } from '@/ui/select';
 import { getRequiredElement, injectStyle } from '@/utils/dom';
 import { cloneDeep } from '@/utils/object';
 import { escapeHtml } from '@/utils/string';
 import { isHttpUrl, isWebarchive } from '@/utils/url';
+import { AboutController } from './about';
 import { HeaderController } from './header';
 import { LoaderController } from './loader';
 import { PreviewController } from './preview';
+import { ResizeController } from './resize';
 import { StatusController } from './status';
 import { SubmissionController } from './submission';
 import template from './template.html?raw';
+import { ThemeController } from './theme';
 import { createWidgetState } from './types';
 
 /**
@@ -26,6 +31,7 @@ const WIDGET_CSS = Object.values(
   import.meta.glob('./**/styles.css', { eager: true, query: '?inline', import: 'default' }),
 ).join('\n') as string;
 const WIDGET_STYLES_ID = `${USERSCRIPT.ID}-widget-styles`;
+const DOCK_SIDE_SETTING = 'dock-side';
 /** How long the debug button shows whether the copy worked. */
 const DEBUG_FEEDBACK_DURATION_MS = 2000;
 
@@ -39,13 +45,13 @@ export interface WidgetHooks {
   onOpen?: () => void;
   /** Fired when the widget is closed (via header button or `reset()`). Safe to call repeatedly. */
   onClose?: () => void;
-  /** Fired when the user docks the widget to a different side. */
+  /** Fired with the saved side by `init()`, then when the user docks the widget to a different side. */
   onPositionChange?: (_side: DockSide) => void;
 }
 
 /**
  * Top-level orchestrator for the floating widget. Owns the shared state, builds the DOM,
- * composes per-concern controllers (header, loader, status, preview, submission),
+ * composes per-concern controllers (theme, resize, header, loader, status, preview, submission, about),
  * and wires the high-level lifecycle (`init`, `open`, `reset`) plus shell-level events.
  *
  * @example
@@ -60,15 +66,21 @@ export class Widget {
   private readonly hooks: WidgetHooks;
 
   private element!: HTMLElement;
+  private theme!: ThemeController;
+  private resize!: ResizeController;
   private loader!: LoaderController;
   private header!: HeaderController;
   private status!: StatusController;
   private preview!: PreviewController;
   private submission!: SubmissionController;
+  private about!: AboutController;
 
   /** Id of the latest parse; an older parse that finishes later must not touch the state or the UI. */
   private parseId = 0;
   private isParsing = false;
+
+  /** The side of the page the widget is docked to. */
+  private side: DockSide = loadSetting(DOCK_SIDE_SETTING, ['left', 'right', 'bottom'], 'right');
 
   /** The cover that failed to load; the logo is shown instead of it. */
   private brokenThumb: string | null = null;
@@ -90,6 +102,8 @@ export class Widget {
     this.buildPopup();
     this.composeControllers();
     this.bindEvents();
+
+    this.hooks.onPositionChange?.(this.side);
   }
 
   /**
@@ -113,6 +127,7 @@ export class Widget {
   public open(store: StoreAdapter): void {
     this.state.currentDigitalStore = store;
 
+    this.theme.refresh();
     this.element.classList.add('is-open');
 
     this.hooks.onOpen?.();
@@ -129,6 +144,8 @@ export class Widget {
     this.parseId++;
     this.isParsing = false;
 
+    Select.closeOpen();
+    this.about.close();
     this.clearRelease();
     this.loader.setActive(false);
     this.preview.clear();
@@ -149,16 +166,13 @@ export class Widget {
   }
 
   /**
-   * Builds the widget DOM, including the static footer links, and adds it to the page.
+   * Builds the widget DOM and adds it to the page.
    */
   private buildPopup(): void {
     const data = {
       scriptId: USERSCRIPT.ID,
       scriptName: USERSCRIPT.NAME,
-      rootClasses: `${USERSCRIPT.ID} is-position-right${isWebarchive() ? ' is-webarchive' : ''}`,
-      homepage: USERSCRIPT.HOMEPAGE,
-      supportURL: USERSCRIPT.SUPPORT_URL,
-      funding: USERSCRIPT.FUNDING_URL,
+      rootClasses: `${USERSCRIPT.ID} is-position-${this.side}${isWebarchive() ? ' is-webarchive' : ''}`,
     };
     const wrapper = document.createElement('div');
 
@@ -203,6 +217,8 @@ export class Widget {
    * Instantiates the per-concern controllers and wires the cross-controller hooks.
    */
   private composeControllers(): void {
+    this.theme = new ThemeController(this.element);
+    this.resize = new ResizeController(this.element, getRequiredElement(this.element, '.discogs-submitter__resize'), this.side);
     this.loader = new LoaderController(
       getRequiredElement(this.element, '.discogs-submitter__loader'),
       () => this.getThumb(),
@@ -216,8 +232,11 @@ export class Widget {
           this.hooks.onClose?.();
         },
         onPositionChange: side => this.setPosition(side),
+        onThemeChange: choice => this.theme.choose(choice),
       },
       () => this.getThumb(),
+      this.side,
+      this.theme.getChoice(),
     );
     this.status = new StatusController(
       getRequiredElement(this.element, '.discogs-submitter__status'),
@@ -225,8 +244,9 @@ export class Widget {
       () => Boolean(this.state.originalData),
     );
     this.preview = new PreviewController(this.state, getRequiredElement(this.element, '.discogs-submitter__content'), {
-      onRendered: (rawJson) => {
+      onRendered: (rawJson, emptyFieldCount) => {
         this.status.setDebugPayload(rawJson);
+        this.status.setEmptyFieldCount(emptyFieldCount);
         this.updateCover();
         this.submission.setHidden(false);
       },
@@ -239,17 +259,23 @@ export class Widget {
       () => this.resetEditsToOriginal(),
       () => this.element.classList.contains('is-open') && !this.isParsing,
     );
+
+    this.about = new AboutController(getRequiredElement(this.element, '.discogs-submitter__about'));
   }
 
   /**
    * Resets the format-related UI selections to the same defaults applied right after a parse:
-   * first supported format, descriptions extracted from the title, empty free text.
+   * first supported format, descriptions extracted from the title, free text of the format.
    * Shared by the initial parse and the "Restore all" action so both stay in sync.
    */
   private primeFormatDefaults(): void {
     this.state.selectedFormat = this.state.currentDigitalStore?.supports.formats[0] || DEFAULT_FILE_FORMAT;
     this.state.selectedDescriptions = extractFormatFromTitle(this.state.originalData?.title);
-    this.state.formatText = '';
+    this.state.formatText = getDefaultFormatText(
+      this.state.selectedFormat,
+      get24BitFormats(this.state.originalData, this.state.currentDigitalStore?.supports),
+    );
+    this.state.isFormatTextEdited = false;
   }
 
   /**
@@ -265,7 +291,7 @@ export class Widget {
 
     this.primeFormatDefaults();
     this.preview.render();
-    this.status.set(this.status.getReadyMessage(), 'success');
+    this.status.showReady();
   }
 
   /**
@@ -283,11 +309,11 @@ export class Widget {
 
     this.isParsing = true;
 
+    // A reopened release still holds its previous parse: the loader would show its cover, and a
+    // running submission would take it as shown
+    this.clearRelease();
     this.status.set('Parsing current release...', 'info');
     this.loader.setActive(true);
-
-    // A reopened release still holds its previous parse, which a running submission would take as shown
-    this.clearRelease();
     this.submission.setHidden(true);
     this.preview.clear();
     this.status.clearDebugPayload();
@@ -348,7 +374,7 @@ export class Widget {
       }
 
       this.preview.render();
-      this.status.set(this.status.getReadyMessage(), 'success');
+      this.status.showReady();
     }
     catch (error) {
       if (parseId !== this.parseId) {
@@ -398,14 +424,20 @@ export class Widget {
   }
 
   /**
-   * Switches the widget between the left and right docks by swapping the `is-position-*` class
-   * on the widget root.
+   * Docks the widget to another side by swapping the `is-position-*` class on the widget root, and
+   * saves the choice.
    *
    * @param side - Target dock side.
    */
   private setPosition(side: DockSide): void {
+    this.side = side;
+
+    saveSetting(DOCK_SIDE_SETTING, side);
+
     this.element.classList.toggle('is-position-left', side === 'left');
     this.element.classList.toggle('is-position-right', side === 'right');
+    this.element.classList.toggle('is-position-bottom', side === 'bottom');
+    this.resize.setSide(side);
 
     this.hooks.onPositionChange?.(side);
   }

@@ -6,9 +6,9 @@ import template from './template.html?raw';
 
 /**
  * Controls the widget status banner: message text, semantic color class,
- * and the visibility of the "copy debug" button (shown only on success and error).
- * Also exposes helpers to build the standard "ready to submit" message and to
- * store the debug payload on the status element for a later copy.
+ * and the visibility of the "copy debug" button (shown on errors and in the ready status).
+ * Builds the "ready" status from the number of empty fields and stores the debug payload
+ * on the status element for a later copy.
  *
  * Owns its own DOM: renders `status/template.html` into the slot passed in, then
  * caches references to the inner text + debug button elements.
@@ -20,6 +20,11 @@ export class StatusController {
 
   private readonly textElement: HTMLElement;
   private readonly debugButton: HTMLElement;
+
+  /** The empty fields of the last preview render. */
+  private emptyFieldCount = 0;
+  /** The "ready" status is on screen, not the outcome of a submission or a parse error. */
+  private isReadyShown = false;
 
   /**
    * @param statusElement - The `.discogs-submitter__status` slot in the widget shell.
@@ -52,12 +57,13 @@ export class StatusController {
    * @param kind - Semantic kind that drives styling and debug button visibility.
    */
   public set(message: string, kind: StatusKind): void {
+    this.isReadyShown = false;
     this.textElement.innerHTML = message;
 
     this.statusElement.classList.remove('is-error', 'is-success', 'is-info', 'is-warning');
     this.statusElement.classList.add(`is-${kind}`);
 
-    this.debugButton.toggleAttribute('hidden', kind !== 'error' && kind !== 'success');
+    this.debugButton.toggleAttribute('hidden', kind !== 'error');
   }
 
   /**
@@ -69,16 +75,41 @@ export class StatusController {
       return;
     }
 
-    this.set(this.getReadyMessage(), 'success');
+    this.showReady();
   }
 
   /**
-   * Builds the "ready to submit" HTML message with the warning for the current store.
-   *
-   * @returns The HTML message ready to pass to `set`.
+   * Shows that the release can be submitted, or how many of its fields are empty, with the warning
+   * for the current store.
    */
-  public getReadyMessage(): string {
-    return `Parsed successfully! Ready to submit.<br />${this.getStoreWarning()}`;
+  public showReady(): void {
+    const title = this.emptyFieldCount
+      ? `Parsed. Empty fields to check: ${this.emptyFieldCount}`
+      : 'Parsed. Ready to submit';
+
+    this.set(
+      `<div class="discogs-submitter__status__title">${title}</div>${this.getStoreWarning()}`,
+      this.emptyFieldCount ? 'warning' : 'success',
+    );
+
+    this.debugButton.removeAttribute('hidden');
+    this.isReadyShown = true;
+  }
+
+  /**
+   * Takes the number of empty fields after a preview render. The "ready" status on screen follows it;
+   * any other message stays.
+   *
+   * @param count - The number of empty fields that Discogs needs.
+   */
+  public setEmptyFieldCount(count: number): void {
+    const isChanged = count !== this.emptyFieldCount;
+
+    this.emptyFieldCount = count;
+
+    if (isChanged && this.isReadyShown) {
+      this.showReady();
+    }
   }
 
   /**
@@ -129,15 +160,15 @@ export class StatusController {
   /**
    * Picks what the user must check by hand in a release of the current store.
    *
-   * @returns The warning as HTML.
+   * @returns The text of the warning.
    */
   private getStoreWarning(): string {
     const storeId = this.getStore()?.id;
 
     if (storeId === 'bandcamp') {
-      return '<small><strong>Be sure to check the metadata, as formatting can vary significantly between labels and artists.</strong></small>';
+      return 'Be sure to check the metadata, as formatting can vary significantly between labels and artists.';
     }
 
-    return '<small><strong>The list of artists is presented in random order, separated by commas (`,`), and may not exactly match the list of authors from the official release source.</strong></small>';
+    return 'The list of artists is presented in random order, separated by commas (`,`), and may not exactly match the list of authors from the official release source.';
   }
 }

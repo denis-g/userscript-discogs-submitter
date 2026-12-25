@@ -5,7 +5,7 @@
   --ds-radius: 12px;
   --ds-transition: all 0.3s ease;
 
-  --ds-color-primary: 20, 138, 102;
+  --ds-color-primary: 19, 134, 99;
   --ds-color-success: 40, 167, 69;
   --ds-color-error: 220, 53, 69;
   --ds-color-warning: 255, 193, 7;
@@ -16,4 +16,12 @@
 
   --ds-palette-secondary-color: var(--ds-color-black);
   --ds-palette-primary-color: var(--ds-color-white);
+}
+
+/* The dark theme of the widget; the inject button looks the same in both. */
+.discogs-submitter.is-dark {
+  --ds-color-error: 255, 120, 130;
+
+  --ds-palette-secondary-color: 236, 240, 238;
+  --ds-palette-primary-color: 27, 30, 29;
 }

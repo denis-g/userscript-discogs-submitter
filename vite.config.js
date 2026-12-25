@@ -95,6 +95,8 @@ export default defineConfig({
           'GM_xmlhttpRequest',
           'GM_setClipboard',
           'GM_openInTab',
+          'GM_getValue',
+          'GM_setValue',
           'GM_info',
           'unsafeWindow',
         ],

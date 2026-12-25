@@ -5,7 +5,7 @@
       <var data-loop="releaseArtists">
         <div class="discogs-submitter__results__field">
           <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Release artist" data-field="artists.name" data-value="name" data-attr="data-index:_index" placeholder="Artist..."></textarea>
-          <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="artists.name" data-attr="data-index:_index" title="Restore original artist" aria-label="Restore original artist"><use href="#ds-icon-rotate-left"></use></svg></var>
+          <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="artists.name" data-attr="data-index:_index" title="Restore original artist" aria-label="Restore original artist"><use href="#ds-icon-rotate-left"></use></svg></var>
           <var data-if="_canRemove"><svg class="discogs-submitter__button is-icon is-remove" role="button" tabindex="0" data-field="artists.name" data-attr="data-index:_index" title="Remove artist" aria-label="Remove artist"><use href="#ds-icon-trash"></use></svg></var>
         </div>
         <var data-if="!_last">
@@ -24,8 +24,8 @@
     <div class="discogs-submitter__results__head">Title</div>
     <div class="discogs-submitter__results__body">
       <div class="discogs-submitter__results__field">
-        <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Release title" data-field="title" data-value="rawTitle" placeholder="Title..."></textarea>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="title" title="Restore original title" aria-label="Restore original title"><use href="#ds-icon-rotate-left"></use></svg>
+        <textarea class="discogs-submitter__textarea is-edit is-check" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Release title" data-field="title" data-value="rawTitle" placeholder="Title..."></textarea>
+        <var data-if="canRestore.title"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="title" title="Restore original title" aria-label="Restore original title"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>
@@ -34,8 +34,8 @@
     <div class="discogs-submitter__results__head">Label</div>
     <div class="discogs-submitter__results__body">
       <div class="discogs-submitter__results__field">
-        <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Record label" data-field="label" data-value="rawLabel" placeholder="Label..."></textarea>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="label" title="Restore original label" aria-label="Restore original label"><use href="#ds-icon-rotate-left"></use></svg>
+        <textarea class="discogs-submitter__textarea is-edit is-check" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Record label" data-field="label" data-value="rawLabel" placeholder="Label..."></textarea>
+        <var data-if="canRestore.label"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="label" title="Restore original label" aria-label="Restore original label"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>
@@ -44,8 +44,8 @@
     <div class="discogs-submitter__results__head">Catalog</div>
     <div class="discogs-submitter__results__body">
       <div class="discogs-submitter__results__field">
-        <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Catalog number" data-field="number" data-value="rawNumber" placeholder="Catalog..."></textarea>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="number" title="Restore original catalog" aria-label="Restore original catalog number"><use href="#ds-icon-rotate-left"></use></svg>
+        <textarea class="discogs-submitter__textarea is-edit is-mono" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Catalog number" data-field="number" data-value="rawNumber" placeholder="Catalog..."></textarea>
+        <var data-if="canRestore.number"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="number" title="Restore original catalog" aria-label="Restore original catalog number"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>
@@ -54,12 +54,12 @@
     <div class="discogs-submitter__results__head">Released</div>
     <div class="discogs-submitter__results__body">
       <div class="discogs-submitter__results__field">
-        <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Release date" data-field="released" data-value="rawReleased" placeholder="Date..."></textarea>
+        <textarea class="discogs-submitter__textarea is-edit is-mono" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Release date" data-field="released" data-value="rawReleased" placeholder="Date..."></textarea>
         <span class="discogs-submitter__date">
           <input class="discogs-submitter__date__input is-edit is-date-picker" type="date" tabindex="-1" aria-hidden="true" data-field="released" data-value="rawReleased">
           <svg class="discogs-submitter__button is-icon is-date" role="button" tabindex="0" data-field="released" title="Pick a date" aria-label="Pick a release date"><use href="#ds-icon-calendar"></use></svg>
         </span>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="released" title="Restore original release date" aria-label="Restore original release date"><use href="#ds-icon-rotate-left"></use></svg>
+        <var data-if="canRestore.released"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="released" title="Restore original release date" aria-label="Restore original release date"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>
@@ -75,12 +75,12 @@
             <option data-attr="value:_value" data-if="!isSelected" data-text="_value"></option>
           </optgroup>
         </select>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="country" title="Restore original country" aria-label="Restore original country"><use href="#ds-icon-rotate-left"></use></svg>
+        <var data-if="canRestore.country"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="country" title="Restore original country" aria-label="Restore original country"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>
 
-  <div class="discogs-submitter__results__row">
+  <div class="discogs-submitter__results__row is-format-row">
     <div class="discogs-submitter__results__head">Format</div>
     <div class="discogs-submitter__results__body is-multiple">
       <var data-loop="format"> <var>qty</var> x <var>name</var>, </var>
@@ -106,79 +106,76 @@
     </div>
   </div>
 
-  <div class="discogs-submitter__results__row is-tracklist">
-    <div class="discogs-submitter__results__head">#</div>
-    <div class="discogs-submitter__results__head">Artist</div>
-    <div class="discogs-submitter__results__head">Title / Credits</div>
-    <div class="discogs-submitter__results__head">Duration</div>
-  </div>
-
-  <var data-if="!tracks.length">
-    <div class="discogs-submitter__results__row">
-      <div class="discogs-submitter__results__body">⚠️ No tracks found.</div>
+  <div class="discogs-submitter__results__tracks">
+    <div class="discogs-submitter__results__row is-tracklist">
+      <div class="discogs-submitter__results__head">#</div>
+      <div class="discogs-submitter__results__head">Artist</div>
+      <div class="discogs-submitter__results__head">Title / Credits</div>
+      <div class="discogs-submitter__results__head">Duration</div>
     </div>
-  </var>
 
-  <var data-loop="tracks">
-    <div class="discogs-submitter__results__row is-tracklist" data-attr="data-index:_index">
-      <div class="discogs-submitter__results__body"><var>pos</var></div>
-      <div class="discogs-submitter__results__body is-multiple">
-        <var data-if="showTrackArtists">
-          <var data-loop="trackArtists">
-            <div class="discogs-submitter__results__field">
-              <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track artist" data-field="tracks.artists.name" data-value="name" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder="Artist..."></textarea>
-              <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="tracks.artists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Restore original artist" aria-label="Restore original track artist"><use href="#ds-icon-rotate-left"></use></svg></var>
-              <svg class="discogs-submitter__button is-icon is-remove" role="button" tabindex="0" data-field="tracks.artists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Remove artist" aria-label="Remove track artist"><use href="#ds-icon-trash"></use></svg>
-            </div>
-            <var data-if="!_last">
+    <var data-if="!tracks.length">
+      <div class="discogs-submitter__results__row">
+        <div class="discogs-submitter__results__body">⚠️ No tracks found.</div>
+      </div>
+    </var>
+
+    <var data-loop="tracks">
+      <div class="discogs-submitter__results__row is-tracklist is-track" data-attr="data-index:_index">
+        <div class="discogs-submitter__results__body is-plain is-mono is-number"><var>pos</var></div>
+        <div class="discogs-submitter__results__body is-multiple">
+          <var data-if="showTrackArtists">
+            <var data-loop="trackArtists">
               <div class="discogs-submitter__results__field">
-                <textarea class="discogs-submitter__textarea is-edit is-join" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track artist join" data-field="tracks.artists.join" data-value="join" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder=","></textarea>
+                <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track artist" data-field="tracks.artists.name" data-value="name" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder="Artist..."></textarea>
+                <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="tracks.artists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Restore original artist" aria-label="Restore original track artist"><use href="#ds-icon-rotate-left"></use></svg></var>
+                <svg class="discogs-submitter__button is-icon is-remove" role="button" tabindex="0" data-field="tracks.artists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Remove artist" aria-label="Remove track artist"><use href="#ds-icon-trash"></use></svg>
               </div>
+              <var data-if="!_last">
+                <div class="discogs-submitter__results__field">
+                  <textarea class="discogs-submitter__textarea is-edit is-join" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track artist join" data-field="tracks.artists.join" data-value="join" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder=","></textarea>
+                </div>
+              </var>
             </var>
           </var>
-        </var>
-        <div class="discogs-submitter__results__field">
-          <svg class="discogs-submitter__button is-icon is-add" role="button" tabindex="0" data-field="tracks.artists" data-attr="data-index:_index" title="Add artist" aria-label="Add track artist"><use href="#ds-icon-plus"></use></svg>
-        </div>
-      </div>
-      <div class="discogs-submitter__results__body">
-        <div class="discogs-submitter__results__field">
-          <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track title" data-field="tracks.title" data-value="title" data-attr="data-index:_index" placeholder="Title..."></textarea>
-          <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="tracks.title" data-attr="data-index:_index" title="Restore original title" aria-label="Restore original track title"><use href="#ds-icon-rotate-left"></use></svg>
-        </div>
-        <var data-loop="trackExtraartists">
-          <div class="discogs-submitter__results__body is-multiple is-inner">
-            <div class="discogs-submitter__results__field">
-              <textarea class="discogs-submitter__textarea is-edit is-role" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track credit role" data-field="tracks.extraartists.role" data-value="role" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder="Role..."></textarea>
-              <small> – </small>
-              <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track credit artist" data-field="tracks.extraartists.name" data-value="name" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder="Artist..."></textarea>
-              <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="tracks.extraartists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Restore original credit" aria-label="Restore original track credit"><use href="#ds-icon-rotate-left"></use></svg></var>
-              <svg class="discogs-submitter__button is-icon is-remove" role="button" tabindex="0" data-field="tracks.extraartists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Remove credit" aria-label="Remove track credit"><use href="#ds-icon-trash"></use></svg>
-            </div>
-          </div>
-        </var>
-        <div class="discogs-submitter__results__body is-multiple is-inner">
           <div class="discogs-submitter__results__field">
+            <svg class="discogs-submitter__button is-icon is-add" role="button" tabindex="0" data-field="tracks.artists" data-attr="data-index:_index" title="Add artist" aria-label="Add track artist"><use href="#ds-icon-plus"></use></svg>
+          </div>
+        </div>
+        <div class="discogs-submitter__results__body">
+          <div class="discogs-submitter__results__field">
+            <textarea class="discogs-submitter__textarea is-edit is-check" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track title" data-field="tracks.title" data-value="title" data-attr="data-index:_index" placeholder="Title..."></textarea>
+            <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="tracks.title" data-attr="data-index:_index" title="Restore original title" aria-label="Restore original track title"><use href="#ds-icon-rotate-left"></use></svg></var>
             <svg class="discogs-submitter__button is-icon is-add" role="button" tabindex="0" data-field="tracks.extraartists" data-attr="data-index:_index" title="Add credit" aria-label="Add track credit"><use href="#ds-icon-plus"></use></svg>
           </div>
+          <var data-loop="trackExtraartists">
+            <div class="discogs-submitter__results__body is-multiple is-inner">
+              <div class="discogs-submitter__results__field">
+                <textarea class="discogs-submitter__textarea is-edit is-role" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track credit role" data-field="tracks.extraartists.role" data-value="role" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder="Role..."></textarea>
+                <span class="discogs-submitter__results__dash">–</span>
+                <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Track credit artist" data-field="tracks.extraartists.name" data-value="name" data-attr="data-index:_trackIndex|data-subindex:_index" placeholder="Artist..."></textarea>
+                <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="tracks.extraartists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Restore original credit" aria-label="Restore original track credit"><use href="#ds-icon-rotate-left"></use></svg></var>
+                <svg class="discogs-submitter__button is-icon is-remove" role="button" tabindex="0" data-field="tracks.extraartists.name" data-attr="data-index:_trackIndex|data-subindex:_index" title="Remove credit" aria-label="Remove track credit"><use href="#ds-icon-trash"></use></svg>
+              </div>
+            </div>
+          </var>
         </div>
+        <div class="discogs-submitter__results__body is-plain is-mono"><var>duration</var></div>
       </div>
-      <div class="discogs-submitter__results__body"><var>duration</var></div>
-    </div>
-  </var>
+    </var>
+  </div>
 
   <div class="discogs-submitter__results__row is-notes">
     <div class="discogs-submitter__results__head">Credits</div>
-    <div class="discogs-submitter__results__body is-multiple">
+    <div class="discogs-submitter__results__body">
       <var data-loop="rawExtraartists">
         <div class="discogs-submitter__results__field">
           <textarea class="discogs-submitter__textarea is-edit is-role" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Credit role" data-field="extraartists.role" data-value="role" data-attr="data-index:_index" placeholder="Role..."></textarea>
-          <small> – </small>
+          <span class="discogs-submitter__results__dash">–</span>
           <textarea class="discogs-submitter__textarea is-edit" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Credit artist" data-field="extraartists.name" data-value="name" data-attr="data-index:_index" placeholder="Artist..."></textarea>
-          <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="extraartists.name" data-attr="data-index:_index" title="Restore original credit" aria-label="Restore original credit"><use href="#ds-icon-rotate-left"></use></svg></var>
+          <var data-if="_canRestore"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="extraartists.name" data-attr="data-index:_index" title="Restore original credit" aria-label="Restore original credit"><use href="#ds-icon-rotate-left"></use></svg></var>
           <svg class="discogs-submitter__button is-icon is-remove" role="button" tabindex="0" data-field="extraartists.name" data-attr="data-index:_index" title="Remove credit" aria-label="Remove credit"><use href="#ds-icon-trash"></use></svg>
         </div>
-        <br />
       </var>
       <div class="discogs-submitter__results__field">
         <svg class="discogs-submitter__button is-icon is-add" role="button" tabindex="0" data-field="extraartists" title="Add credit" aria-label="Add credit"><use href="#ds-icon-plus"></use></svg>
@@ -191,7 +188,7 @@
     <div class="discogs-submitter__results__body">
       <div class="discogs-submitter__results__field">
         <textarea class="discogs-submitter__textarea is-edit is-multiline" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Release notes" data-field="notes" data-value="rawNotes" placeholder="Notes..."></textarea>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="notes" title="Restore original notes" aria-label="Restore original notes"><use href="#ds-icon-rotate-left"></use></svg>
+        <var data-if="canRestore.notes"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="notes" title="Restore original notes" aria-label="Restore original notes"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>
@@ -201,7 +198,7 @@
     <div class="discogs-submitter__results__body">
       <div class="discogs-submitter__results__field">
         <textarea class="discogs-submitter__textarea is-edit is-multiline" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Submission notes" data-field="submissionNotes" data-value="rawSubmissionNotes" placeholder="Submission Notes..."></textarea>
-        <svg class="discogs-submitter__button is-icon" role="button" tabindex="0" data-field="submissionNotes" title="Restore original submission notes" aria-label="Restore original submission notes"><use href="#ds-icon-rotate-left"></use></svg>
+        <var data-if="canRestore.submissionNotes"><svg class="discogs-submitter__button is-icon is-restore" role="button" tabindex="0" data-field="submissionNotes" title="Restore original submission notes" aria-label="Restore original submission notes"><use href="#ds-icon-rotate-left"></use></svg></var>
       </div>
     </div>
   </div>

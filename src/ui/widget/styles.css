@@ -9,12 +9,19 @@
   opacity: 0;
   z-index: 999999;
   transition: all 0.5s ease;
+  box-sizing: border-box;
   box-shadow: 0 0 15px rgba(var(--ds-color-black), 0.3);
   background: rgba(var(--ds-palette-primary-color), 1);
-  width: calc(100% - (var(--ds-gap) * 2));
-  max-width: 500px;
+  width: var(--ds-panel-width);
   overflow: hidden;
   color: rgba(var(--ds-palette-secondary-color), 1);
+
+  /* The scrollbars and the date picker of the browser follow the theme, not the store's page. */
+  color-scheme: light;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 
   &::after {
     position: absolute;
@@ -37,10 +44,22 @@
     opacity: 1;
   }
 
+  &.is-resizing {
+    transition: none;
+  }
+
+  &.is-dark {
+    color-scheme: dark;
+
+    /* A light cover must not hide the light title and icons. */
+    &::after {
+      filter: blur(4px) opacity(40%);
+    }
+  }
+
   &.is-position-left {
     left: 0;
     transform: translateX(-100%);
-    border-right: 1px solid rgba(var(--ds-palette-primary-color), 1);
 
     &.is-open {
       transform: translateX(0);
@@ -50,25 +69,39 @@
   &.is-position-right {
     right: 0;
     transform: translateX(100%);
-    border-left: 1px solid rgba(var(--ds-palette-primary-color), 1);
 
     &.is-open {
       transform: translateX(0);
     }
   }
 
-  &.is-webarchive {
-    /* Set by the toolbar of the Web Archive, which may be closed or missing. */
+  &.is-position-bottom {
+    top: auto;
+    left: 0;
+    transform: translateY(100%);
+    width: 100%;
+    height: var(--ds-panel-height);
+
+    &.is-open {
+      transform: translateY(0);
+    }
+  }
+
+  /* The Web Archive sets the height even on a page without its toolbar. */
+  :root:has(#wm-ipp-base) &.is-webarchive:not(.is-position-bottom) {
     top: var(--wm-toolbar-height, 0);
   }
 }
 
 .discogs-submitter__content {
-  margin: 0 calc(var(--ds-gap) - 2px);
-  padding: 0 2px;
+  /* The padding holds the highlight of a row, which is wider than the row. */
+  margin: 0 12px;
+  padding: 0 8px;
   height: 100%;
   overflow: auto;
   scrollbar-color: rgba(var(--ds-palette-secondary-color), 1) transparent;
+  /* A scrollbar that appears must not narrow the fields: their heights fit the text at this width. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
 
@@ -78,31 +111,24 @@
 }
 
 .discogs-submitter__footer {
-  padding: var(--ds-gap) var(--ds-gap) calc(var(--ds-gap) / 2);
+  padding: 12px var(--ds-gap) calc(var(--ds-gap) / 2);
 }
 
-.discogs-submitter__copyright {
-  display: flex;
-  justify-content: center;
-  gap: var(--ds-gap);
-  margin: var(--ds-gap) 0 0;
-  font-size: 10px;
-}
-
-/* Two classes: a store's `a:link` is stronger than one (Amazon Music). */
-.discogs-submitter__copyright .discogs-submitter__copyright__link {
-  color: currentColor;
-
-  &:hover {
-    text-decoration: underline;
+/* At the bottom the panel is wide and low: two columns that scroll on their own, and a footer in one line. */
+.discogs-submitter.is-position-bottom {
+  .discogs-submitter__content {
+    position: relative;
+    flex: 1 1 0;
+    padding: 0;
+    min-height: 0;
+    overflow: visible;
   }
 
-  span {
-    display: inline-block;
-    vertical-align: middle;
-    animation: ds-pulse 1s ease-in-out infinite;
-    color: rgba(var(--ds-color-error), 1);
-    font-family: var(--ds-font-monospace);
+  .discogs-submitter__footer {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-gap);
+    padding-top: calc(var(--ds-gap) / 2);
   }
 }
 
@@ -116,16 +142,12 @@
   }
 }
 
-@keyframes ds-pulse {
-  0% {
-    transform: scale(1);
+@keyframes ds-slide {
+  from {
+    transform: translateX(-100%);
   }
 
-  50% {
-    transform: scale(1.2);
-  }
-
-  100% {
-    transform: scale(1);
+  to {
+    transform: translateX(250%);
   }
 }

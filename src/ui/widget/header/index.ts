@@ -1,51 +1,65 @@
+import type { ThemeChoice } from '../theme';
 import type { DockSide } from '@/types';
 import { USERSCRIPT } from '@/config';
 import { renderTemplate } from '@/libs/template';
+import { Select } from '@/ui/select';
 import { bindActivation, getRequiredElement } from '@/utils/dom';
+import templateCover from './template-cover.html?raw';
 import template from './template.html?raw';
 
 /**
- * Callbacks the header invokes when the user interacts with its buttons.
+ * Callbacks the header invokes when the user interacts with its buttons and menus.
  * Mirrors the shape of `WidgetHooks` but is narrowed to header-scoped events.
  */
 export interface HeaderHooks {
   /** Fired when the close button is activated (mouse or keyboard). */
   onClose?: () => void;
-  /** Fired when the user docks the widget to a different side. */
+  /** Fired when the user chooses a side in the dock menu. */
   onPositionChange?: (_side: DockSide) => void;
+  /** Fired when the user chooses a theme in the menu. */
+  onThemeChange?: (_choice: ThemeChoice) => void;
 }
 
 /**
- * Owns the widget header subtree: title, dock-left/right buttons, close button,
- * and the cover (release thumbnail when available, logo fallback otherwise, both
- * declared inline in `template.html` via `data-if`). The header has no static
- * regions to preserve, so a new thumbnail re-renders the whole template and re-binds
- * activation handlers on the new buttons.
+ * Owns the widget header subtree: title, theme menu, dock menu, close button, and the cover
+ * (release thumbnail when available, logo fallback otherwise). The header is rendered once and only
+ * the cover is replaced, so an open menu, the focus and a pressed button survive a new cover.
  */
 export class HeaderController {
   private readonly slot: HTMLElement;
-  private readonly hooks: HeaderHooks;
   private readonly getThumb: () => string | null;
   /** The thumbnail of the last render; `undefined` before the first one. */
   private shownThumb: string | null | undefined;
 
   /**
    * @param slot - The `.discogs-submitter__header` element in the widget shell.
-   * @param hooks - Callbacks invoked when header buttons are activated.
+   * @param hooks - Callbacks invoked when header buttons and menus are used.
    * @param getThumb - Lazy getter for the active release thumbnail; read on every refresh.
+   * @param dockSide - The saved side, which the dock menu starts with.
+   * @param themeChoice - The saved choice, which the theme menu starts with.
    */
-  constructor(slot: HTMLElement, hooks: HeaderHooks, getThumb: () => string | null) {
+  constructor(slot: HTMLElement, hooks: HeaderHooks, getThumb: () => string | null, dockSide: DockSide, themeChoice: ThemeChoice) {
     this.slot = slot;
-    this.hooks = hooks;
     this.getThumb = getThumb;
+
+    renderTemplate(template, { scriptName: USERSCRIPT.NAME, dockSide, themeChoice }, slot);
+
+    const themeSelect = getRequiredElement<HTMLSelectElement>(slot, 'select.is-theme');
+    const dockSelect = getRequiredElement<HTMLSelectElement>(slot, 'select.is-dock');
+
+    Select.init(themeSelect);
+    themeSelect.addEventListener('change', () => hooks.onThemeChange?.(themeSelect.value as ThemeChoice));
+
+    Select.init(dockSelect);
+    dockSelect.addEventListener('change', () => hooks.onPositionChange?.(dockSelect.value as DockSide));
+
+    bindActivation(getRequiredElement(slot, '.discogs-submitter__button.is-close'), () => hooks.onClose?.());
 
     this.updateCover();
   }
 
   /**
-   * Re-renders the header with the current thumbnail and re-binds activation handlers.
-   * Does nothing while the thumbnail stays the same: an edit is rendered between the press and the
-   * release of a header button, and a replaced button would lose the click.
+   * Shows the current thumbnail, or the logo without one.
    */
   public updateCover(): void {
     const thumb = this.getThumb();
@@ -56,18 +70,6 @@ export class HeaderController {
 
     this.shownThumb = thumb;
 
-    renderTemplate(
-      template,
-      {
-        scriptName: USERSCRIPT.NAME,
-        thumb,
-      },
-      this.slot,
-      { replace: true },
-    );
-
-    bindActivation(getRequiredElement(this.slot, '.discogs-submitter__button.is-to-left'), () => this.hooks.onPositionChange?.('left'));
-    bindActivation(getRequiredElement(this.slot, '.discogs-submitter__button.is-to-right'), () => this.hooks.onPositionChange?.('right'));
-    bindActivation(getRequiredElement(this.slot, '.discogs-submitter__button.is-close'), () => this.hooks.onClose?.());
+    renderTemplate(templateCover, { thumb }, getRequiredElement(this.slot, '.discogs-submitter__header__cover'), { replace: true });
   }
 }

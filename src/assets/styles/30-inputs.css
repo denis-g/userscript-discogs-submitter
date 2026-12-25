@@ -4,16 +4,21 @@
   position: relative;
   z-index: 1;
   transition: var(--ds-transition);
-  border: 1px solid rgba(var(--ds-palette-secondary-color), 0.25);
+  border: 1px solid transparent;
   border-radius: calc(var(--ds-radius) / 4);
-  background: rgba(var(--ds-palette-secondary-color), 0.075);
+  background: var(--ds-field-background);
   padding: calc(var(--ds-gap) / 6) calc(var(--ds-gap) / 4);
-  min-width: 20px;
-  min-height: 1.2em;
+  min-width: 24px;
+  /* As high as a button of the form. */
+  min-height: 24px;
   color: rgba(var(--ds-palette-secondary-color), 1);
   font-size: inherit;
   line-height: normal;
   font-family: inherit;
+
+  &:hover {
+    border-color: rgba(var(--ds-palette-secondary-color), 0.35);
+  }
 }
 
 .discogs-submitter__textarea {
@@ -34,7 +39,7 @@
   }
 
   &::placeholder {
-    color: rgba(var(--ds-palette-secondary-color), 0.4);
+    color: rgba(var(--ds-palette-secondary-color), var(--placeholder-opacity, 0.62));
   }
 }
 
@@ -62,9 +67,22 @@
       opacity: 1;
       /* Visible at once: the search field cannot take the focus while the list is still hidden. */
       transition:
-        var(--ds-transition),
+        opacity 0.3s ease,
+        transform 0.3s ease,
         visibility 0s;
     }
+  }
+
+  /* No room for the list below. */
+  &.is-upward .discogs-submitter__select__list {
+    top: auto;
+    bottom: 100%;
+    transform: translateY(-10px) scale(0.9);
+    transform-origin: 0 100%;
+  }
+
+  &.is-upward.is-open .discogs-submitter__select__list {
+    transform: translateY(-6px) scale(1);
   }
 }
 
@@ -84,7 +102,7 @@
 
   /* placeholder fallback */
   &:not(.is-selected) {
-    color: rgba(var(--ds-palette-secondary-color), 0.4);
+    color: rgba(var(--ds-palette-secondary-color), 0.62);
   }
 }
 
@@ -118,7 +136,11 @@
   transform: translateY(10px) scale(0.9);
   transform-origin: 0 0;
   opacity: 0;
-  transition: var(--ds-transition);
+  /* Not the height: the script measures the list right after it resets its limit. */
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease,
+    visibility 0.3s ease;
   outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
   border: 1px solid rgba(var(--ds-palette-secondary-color), 1);
   border-radius: calc(var(--ds-radius) / 4);
@@ -161,7 +183,7 @@
   }
 
   &:hover {
-    background: rgba(var(--ds-palette-secondary-color), 0.5);
+    background: rgba(var(--ds-palette-secondary-color), 0.6);
     color: rgba(var(--ds-palette-primary-color), 1);
   }
 
@@ -175,7 +197,7 @@
     color: rgba(var(--ds-palette-primary-color), 1);
 
     &:hover {
-      background: rgba(var(--ds-palette-secondary-color), 0.5);
+      background: rgba(var(--ds-palette-secondary-color), 0.6);
       color: rgba(var(--ds-palette-primary-color), 1);
     }
   }
@@ -183,16 +205,70 @@
   .discogs-submitter__checkbox {
     flex: 0 0 auto;
   }
+}
 
-  /* Hidden, not removed: the text of every option starts at the same place. */
-  &:not(.is-selected) .discogs-submitter__checkbox {
-    visibility: hidden;
+/* An icon button that grows into a capsule: the choice stays on top, the options are below it. */
+.discogs-submitter__select.is-icons {
+  outline: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  min-width: 0;
+  max-width: none;
+
+  .discogs-submitter__select__label {
+    border-radius: 100%;
   }
+
+  .discogs-submitter__select__list {
+    /* Starts behind the button, so both are one shape with one border and one shadow. */
+    top: -1px;
+    left: -1px;
+    transform: scale(0.9);
+    transform-origin: 50% 16px;
+    outline: none;
+    box-shadow: 0 4px 16px rgba(var(--ds-color-black), 0.25);
+    border-color: rgba(var(--ds-palette-secondary-color), 0.35);
+    border-radius: 17px;
+    padding-top: 32px;
+    width: calc(100% + 2px);
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+  }
+
+  &.is-open .discogs-submitter__select__list {
+    transform: none;
+  }
+
+  .discogs-submitter__select__options {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-top: 1px solid rgba(var(--ds-palette-secondary-color), 0.2);
+    padding: 2px;
+  }
+
+  .discogs-submitter__select__list__item {
+    justify-content: center;
+    border: 0;
+    border-radius: 100%;
+    padding: 0;
+    height: 28px;
+  }
+}
+
+.discogs-submitter__select__list__icon {
+  flex: 0 0 auto;
+  fill: currentColor;
+  width: 20px;
+  height: 20px;
 }
 
 .discogs-submitter__checkbox {
   transition: var(--ds-transition);
   fill: currentColor;
-  width: 1.75em;
-  height: 1.75em;
+  /* Not higher than a line of text: the rows stay as dense as in a list without checkboxes. */
+  width: 1.15em;
+  height: 1.15em;
 }

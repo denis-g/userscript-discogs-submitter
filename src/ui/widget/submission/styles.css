@@ -1,11 +1,21 @@
 .discogs-submitter__actions {
   display: flex;
+  position: relative;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--ds-gap);
+  gap: 12px;
 
-  .discogs-submitter__button.is-icon {
-    flex: none;
-    padding: calc(var(--ds-gap) / 6);
+  .discogs-submitter__button {
+    --size: 48px;
+    font-size: 18px;
+
+    &.is-icon {
+      flex: none;
+      padding: 11px;
+    }
   }
+}
+
+.discogs-submitter.is-position-bottom .discogs-submitter__actions {
+  flex: 0 0 420px;
 }

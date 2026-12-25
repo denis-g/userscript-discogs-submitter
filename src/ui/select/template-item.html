@@ -1,10 +1,16 @@
-<div class="discogs-submitter__select__list__item" role="option" data-attr="id:id|data-value:value">
-  <var data-if="isMultiple">
-    <svg class="discogs-submitter__checkbox" aria-hidden="true"><use href="#ds-icon-square-check"></use></svg>
-    <span><var>text</var></span>
+<div class="discogs-submitter__select__list__item" role="option" data-attr="id:id|data-value:value|title:iconLabel|aria-label:iconLabel">
+  <var data-if="iconHref">
+    <svg class="discogs-submitter__select__list__icon" aria-hidden="true"><use data-attr="href:iconHref"></use></svg>
   </var>
 
-  <var data-if="!isMultiple">
-    <var>text</var>
+  <var data-if="!iconHref">
+    <var data-if="isMultiple">
+      <svg class="discogs-submitter__checkbox" aria-hidden="true"><use href="#ds-icon-square"></use></svg>
+      <span><var>text</var></span>
+    </var>
+
+    <var data-if="!isMultiple">
+      <var>text</var>
+    </var>
   </var>
 </div>

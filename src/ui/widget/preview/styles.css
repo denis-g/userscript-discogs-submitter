@@ -1,18 +1,71 @@
 .discogs-submitter__results {
+  --ds-field-background: rgba(var(--ds-palette-secondary-color), 0.045);
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--ds-gap);
-  font-size: 10px;
+  font-size: 12px;
   line-height: normal;
-  font-family: var(--ds-font-monospace);
+  font-family: var(--ds-font-sans);
+
+  .is-mono {
+    font-family: var(--ds-font-monospace);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.discogs-submitter.is-dark .discogs-submitter__results {
+  --ds-color-primary: 72, 201, 155;
+  --ds-field-background: rgba(var(--ds-palette-secondary-color), 0.08);
+}
+
+/* At the sides the tracks are rows among the others, at the bottom a column of their own. */
+.discogs-submitter__results__tracks {
+  display: contents;
+}
+
+.discogs-submitter.is-position-bottom {
+  .discogs-submitter__results,
+  .discogs-submitter__results__tracks {
+    /* The padding holds the highlight of a row, which is wider than the row. */
+    padding: 0 8px;
+    width: calc(50% - var(--ds-gap) / 2);
+    height: 100%;
+    overflow: auto;
+    scrollbar-color: rgba(var(--ds-palette-secondary-color), 1) transparent;
+    /* A scrollbar that appears must not narrow the fields: their heights fit the text at this width. */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+  }
+
+  .discogs-submitter__results {
+    align-content: start;
+  }
+
+  /* Placed against the content, not the left column: a positioned column would scroll and cut it off. */
+  .discogs-submitter__results__tracks {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
 }
 
 .discogs-submitter__results__row {
+  --row-background: transparent;
+  --button-opacity: 0.3;
   display: grid;
-  grid-template-columns: 60px 1fr;
+  grid-template-columns: 62px 1fr;
   gap: calc(var(--ds-gap) / 2);
-  border-bottom: 2px dotted rgba(var(--ds-palette-secondary-color), 0.15);
-  padding: 2px 0;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+  /* Wider than the row by a shadow, not a pseudo-element: a stacking context would put an open list under the next row. */
+  box-shadow:
+    -8px 0 0 var(--row-background),
+    8px 0 0 var(--row-background);
+  border-bottom: 1px solid rgba(var(--ds-palette-secondary-color), 0.1);
+  background: var(--row-background);
+  padding: 3px 0;
   width: 100%;
 
   &.is-half {
@@ -20,7 +73,7 @@
   }
 
   &.is-tracklist {
-    grid-template-columns: 20px 1fr 1fr 50px;
+    grid-template-columns: 18px 1fr 1fr 52px;
 
     > .discogs-submitter__results__head {
       text-align: left;
@@ -39,10 +92,18 @@
       text-align: left;
     }
   }
+
+  /* The header of the track list is no row to edit. */
+  &:is(:not(.is-tracklist), .is-track):is(:hover, :focus-within) {
+    --row-background: rgba(var(--ds-color-primary), 0.09);
+    --ds-field-background: rgba(var(--ds-palette-primary-color), 1);
+    /* A variable, not a rule for the buttons: it would beat the full opacity of the hovered one. */
+    --button-opacity: 0.75;
+  }
 }
 
 .discogs-submitter__results__head {
-  padding-top: 3px;
+  padding-top: 5px;
   font-weight: bold;
   text-align: right;
 }
@@ -51,39 +112,115 @@
   display: flex;
   flex-direction: column;
   align-items: start;
-  gap: calc(var(--ds-gap) / 6);
+  gap: 2px;
 
-  small {
-    font-size: 9px;
-  }
-
+  /* The gap replaces the spaces of the markup between the fields. */
   &.is-multiple {
-    display: block;
+    flex-flow: row wrap;
+    /* The lines stay together when the next column of the row is higher. */
+    align-content: start;
 
     .discogs-submitter__results__field {
-      display: inline-flex;
-      vertical-align: middle;
       width: auto;
+      max-width: 100%;
     }
   }
 
   &.is-inner {
-    padding-left: calc(var(--ds-gap) / 2);
+    padding-left: 8px;
   }
 
-  .discogs-submitter__button.is-icon {
-    vertical-align: top;
-    padding: calc(var(--ds-gap) / 6);
+  &.is-plain {
+    display: block;
+    padding-top: 5px;
+  }
 
-    &.is-remove {
+  &.is-number {
+    font-weight: bold;
+  }
+}
+
+.discogs-submitter__results__row.is-format-row > .discogs-submitter__results__body {
+  column-gap: 6px;
+  align-items: center;
+}
+
+.discogs-submitter__results__field {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: start;
+  gap: 2px;
+  width: 100%;
+
+  .discogs-submitter__textarea {
+    overflow: hidden;
+
+    /* Notes fields stay full-width, multi-line, and user-resizable. */
+    &.is-multiline {
+      width: 100%;
+      min-height: 60px;
+      overflow: auto;
+      resize: vertical;
+    }
+
+    /* A changed field: the restore button is rendered only next to it. */
+    &:not(:focus, .is-check:placeholder-shown):is(:has(+ .is-restore), :has(+ .discogs-submitter__date + .is-restore)) {
+      background: rgba(var(--ds-color-primary), 0.12);
+    }
+
+    &.is-check:placeholder-shown {
+      border-color: rgba(var(--ds-color-warning), 1);
+      --placeholder-opacity: 0.75;
+      background: rgba(var(--ds-color-warning), 0.22);
+    }
+  }
+
+  .discogs-submitter__select:not(.is-open):has(~ .is-restore) {
+    background: rgba(var(--ds-color-primary), 0.12);
+  }
+
+  /* Pale until the row is hovered or has the focus. */
+  .discogs-submitter__button.is-icon {
+    --size: 24px;
+    flex: 0 0 auto;
+    opacity: var(--button-opacity);
+    background: transparent;
+    padding: 5px;
+
+    &:is(:hover, :focus-visible) {
+      opacity: 1;
+      background: rgba(var(--ds-palette-secondary-color), 0.1);
+      color: inherit;
+    }
+
+    &.is-remove:is(:hover, :focus-visible) {
       fill: rgba(var(--ds-color-error), 1);
+      background: rgba(var(--ds-color-error), 0.12);
+    }
+
+    &.is-restore {
+      opacity: 1;
+      color: rgba(var(--ds-color-primary), 1);
     }
   }
 }
 
+/* Takes the height of a one-line field and is centred in it. */
+.discogs-submitter__results__dash {
+  display: inline-flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  align-items: center;
+  width: 14px;
+  height: 24px;
+}
+
+/* Not narrower than a button, so that ",", "/" and "&" are equal targets. */
 .discogs-submitter__textarea.is-join {
-  padding-inline: calc(var(--ds-gap) / 8);
-  min-width: 1em;
+  padding-inline: 4px;
+  min-width: 28px;
+  font-weight: bold;
+  font-family: var(--ds-font-monospace);
   text-align: center;
 }
 
@@ -109,28 +246,4 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-.discogs-submitter__results__field {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: start;
-  gap: calc(var(--ds-gap) / 6);
-  width: 100%;
-
-  .discogs-submitter__textarea {
-    overflow: hidden;
-
-    /* Notes fields stay full-width, multi-line, and user-resizable. */
-    &.is-multiline {
-      width: 100%;
-      min-height: 60px;
-      overflow: auto;
-      resize: vertical;
-    }
-  }
-
-  .discogs-submitter__button.is-icon {
-    flex: 0 0 auto;
-  }
 }

@@ -1,11 +1,19 @@
 import iconBug from '@/assets/icons/bug.svg?raw';
 import iconCalendar from '@/assets/icons/calendar.svg?raw';
 import iconChevronDown from '@/assets/icons/chevron-down.svg?raw';
+import iconCircleHalf from '@/assets/icons/circle-half.svg?raw';
+import iconCircleInfo from '@/assets/icons/circle-info.svg?raw';
 import iconClose from '@/assets/icons/close.svg?raw';
+import iconDockBottom from '@/assets/icons/dock-bottom.svg?raw';
+import iconDockLeft from '@/assets/icons/dock-left.svg?raw';
+import iconDockRight from '@/assets/icons/dock-right.svg?raw';
 import iconLogo from '@/assets/icons/logo.svg?raw';
+import iconMoon from '@/assets/icons/moon.svg?raw';
 import iconPlus from '@/assets/icons/plus.svg?raw';
 import iconRotateLeft from '@/assets/icons/rotate-left.svg?raw';
 import iconSquareCheck from '@/assets/icons/square-check.svg?raw';
+import iconSquare from '@/assets/icons/square.svg?raw';
+import iconSun from '@/assets/icons/sun.svg?raw';
 import iconTrash from '@/assets/icons/trash.svg?raw';
 import { USERSCRIPT } from '@/config';
 import { getRequiredElement } from '@/utils/dom';
@@ -17,8 +25,16 @@ import { getRequiredElement } from '@/utils/dom';
 const ICON_REGISTRY: Record<string, string> = {
   'ds-icon-logo': iconLogo,
   'ds-icon-close': iconClose,
+  'ds-icon-dock-left': iconDockLeft,
+  'ds-icon-dock-right': iconDockRight,
+  'ds-icon-dock-bottom': iconDockBottom,
+  'ds-icon-moon': iconMoon,
+  'ds-icon-sun': iconSun,
+  'ds-icon-circle-half': iconCircleHalf,
+  'ds-icon-circle-info': iconCircleInfo,
   'ds-icon-bug': iconBug,
   'ds-icon-chevron-down': iconChevronDown,
+  'ds-icon-square': iconSquare,
   'ds-icon-square-check': iconSquareCheck,
   'ds-icon-rotate-left': iconRotateLeft,
   'ds-icon-calendar': iconCalendar,

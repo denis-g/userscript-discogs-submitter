@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ReleaseData, StoreAdapter } from '@/types';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Widget } from '@/ui/widget';
 
 function createRelease(): ReleaseData {
@@ -52,6 +52,21 @@ async function click(label: string, index = 0): Promise<void> {
   document.querySelectorAll(`[role="button"][aria-label="${label}"]`)[index].dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
   await settle();
+}
+
+/** The restore button next to a field, if there is one. */
+function getRestoreButton(field: string, index = 0): Element | null {
+  return getFields(field)[index].closest('.discogs-submitter__results__field')!.querySelector('.is-restore');
+}
+
+async function restore(field: string, index = 0): Promise<void> {
+  getRestoreButton(field, index)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+  await settle();
+}
+
+function getStatus(): HTMLElement {
+  return document.querySelector<HTMLElement>('.discogs-submitter__status')!;
 }
 
 async function selectFormat(value: string): Promise<void> {
@@ -129,7 +144,8 @@ describe('preview editing', () => {
   it('adds a blank release artist without a restore button and removes it', async () => {
     await click('Add artist');
     expect(getValues('artists.name')).toEqual(['Artist One', '']);
-    expect(document.querySelectorAll('[aria-label="Restore original artist"]')).toHaveLength(1);
+    await edit('artists.name', 'Artist New', 1);
+    expect(getRestoreButton('artists.name', 1)).toBeNull();
 
     await click('Remove artist', 1);
     expect(getValues('artists.name')).toEqual(['Artist One']);
@@ -146,7 +162,7 @@ describe('preview editing', () => {
   });
 
   it('names every custom select for screen readers', () => {
-    const elements = Array.from(document.querySelectorAll('[role="combobox"], [role="listbox"]'));
+    const elements = Array.from(document.querySelectorAll('.discogs-submitter__content :is([role="combobox"], [role="listbox"])'));
 
     expect(elements).toHaveLength(6);
     expect(elements.filter(element => !element.getAttribute('aria-label'))).toEqual([]);
@@ -178,12 +194,84 @@ describe('preview editing', () => {
     expect(getValues('formatText')).toEqual(['Remastered']);
   });
 
+  describe('a 24-bit release', () => {
+    beforeEach(async () => {
+      document.body.innerHTML = '';
+
+      const widget = new Widget();
+
+      widget.init();
+      widget.open({ ...store, parse: async () => ({ ...createRelease(), is24Bit: true }) });
+
+      await settle();
+    });
+
+    it('shows and submits "24-bit" right after the parse', () => {
+      expect(getValues('formatText')).toEqual(['24-bit']);
+      expect(submit().format[0].text).toBe('24-bit');
+    });
+
+    it('has the bitrate instead for MP3', async () => {
+      await selectFormat('MP3');
+      expect(getValues('formatText')).toEqual(['320 kbps']);
+
+      await selectFormat('WAV');
+      expect(getValues('formatText')).toEqual(['24-bit']);
+    });
+
+    it('keeps the typed text when the format changes', async () => {
+      await edit('formatText', 'Remastered');
+      await selectFormat('MP3');
+      await selectFormat('WAV');
+
+      expect(getValues('formatText')).toEqual(['Remastered']);
+    });
+
+    it('has no "24-bit" for a format the store sells only in 16-bit', async () => {
+      document.body.innerHTML = '';
+
+      const widget = new Widget();
+
+      widget.init();
+      widget.open({
+        ...store,
+        supports: { formats: ['WAV', 'FLAC', 'MP3'], formats24Bit: ['WAV'] },
+        parse: async () => ({ ...createRelease(), is24Bit: true }),
+      });
+
+      await settle();
+      await selectFormat('FLAC');
+      expect(getValues('formatText')).toEqual(['']);
+
+      await selectFormat('WAV');
+      expect(getValues('formatText')).toEqual(['24-bit']);
+    });
+
+    it('keeps a cleared text empty when the format changes to MP3 and back', async () => {
+      await edit('formatText', '');
+      await selectFormat('MP3');
+      expect(getValues('formatText')).toEqual(['320 kbps']);
+
+      await selectFormat('WAV');
+      expect(getValues('formatText')).toEqual(['']);
+    });
+
+    it('submits no text after the user cleared it, until "Restore all"', async () => {
+      await edit('formatText', '');
+      await edit('title', 'New Title');
+      expect(submit().format[0].text).toBe('');
+
+      await click('Restore all original data');
+      expect(getValues('formatText')).toEqual(['24-bit']);
+    });
+  });
+
   it.each([
-    ['a release artist', 'artists.name', 1, 'Restore original artist'],
-    ['the artist of the last track', 'tracks.artists.name', 1, 'Restore original track artist'],
-    ['a credit of a track', 'tracks.extraartists.name', 2, 'Restore original track credit'],
-    ['a credit of the release', 'extraartists.name', 0, 'Restore original credit'],
-  ])('fixes a name in the whole release from %s and restores it from there', async (_place, field, index, restore) => {
+    ['a release artist', 'artists.name', 1],
+    ['the artist of the last track', 'tracks.artists.name', 1],
+    ['a credit of a track', 'tracks.extraartists.name', 2],
+    ['a credit of the release', 'extraartists.name', 0],
+  ])('fixes a name in the whole release from %s and restores it from there', async (_place, field, index) => {
     const getAll = () => ['artists.name', 'tracks.artists.name', 'tracks.extraartists.name', 'extraartists.name'].map(getValues);
 
     await openRelease(['A', 'B'], [['B'], ['B', 'C']], ['B', 'C']);
@@ -191,8 +279,12 @@ describe('preview editing', () => {
 
     expect(getAll()).toEqual([['A', 'New'], ['New', 'New', 'C'], ['New', 'C', 'New', 'C'], ['New', 'C']]);
 
-    await click(restore, index);
+    // Every renamed place can restore it, the others have nothing to restore
+    expect(document.querySelectorAll('.discogs-submitter__results .is-restore')).toHaveLength(6);
 
+    await restore(field, index);
+
+    expect(document.querySelector('.discogs-submitter__results .is-restore')).toBeNull();
     expect(getAll()).toEqual([['A', 'B'], ['B', 'B', 'C'], ['B', 'C', 'B', 'C'], ['B', 'C']]);
   });
 
@@ -253,11 +345,136 @@ describe('preview editing', () => {
   it('restores the own name of an artist after another one was removed', async () => {
     await openRelease(['A', 'B'], [['A'], ['B']]);
     await click('Remove artist', 0);
+    expect(getRestoreButton('artists.name')).toBeNull();
+
     await edit('artists.name', 'New');
     await click('Restore original artist');
 
     expect(getValues('artists.name')).toEqual(['B']);
     expect(getValues('tracks.artists.name')).toEqual(['A', 'B']);
+  });
+
+  it.each<[string, () => Promise<void>, string[]]>([
+    ['removed', () => click('Remove artist', 1), ['One']],
+    ['renamed to a duo whose second artist is removed', async () => {
+      await edit('artists.name', 'One & Two');
+      await click('Remove artist', 1);
+    }, ['One & Two']],
+    ['added and named', async () => {
+      await click('Add artist');
+      await edit('artists.name', 'Three', 2);
+    }, ['One', 'Two', 'Three']],
+    ['joined in another way', () => edit('artists.join', '&'), ['One', 'Two']],
+  ])('keeps the tracks without artists of their own when an artist of the release is %s', async (_change, change, names) => {
+    await openRelease(['One', 'Two'], [['One', 'Two'], []]);
+    await change();
+
+    expect(getValues('tracks.artists.name')).toEqual([]);
+
+    const { artists, tracks } = submit();
+
+    expect(artists.map((artist: { name: string }) => artist.name)).toEqual(names);
+    expect(tracks.map((track: { artists: unknown[] }) => track.artists)).toEqual([[], []]);
+  });
+
+  it('empties the tracks too when an artist parsed without a name is restored', async () => {
+    await openRelease([''], [[''], ['']]);
+    await edit('artists.name', 'New');
+    await restore('artists.name');
+
+    expect(submit().artists).toEqual([{ name: '', join: ',' }]);
+  });
+
+  describe('with a track of another artist', () => {
+    /** The artists of every track on the screen, with the joins between them. */
+    const getTracks = () => ['0', '1', '2'].map(index => Array.from(document.querySelectorAll<HTMLTextAreaElement>(`textarea[data-field^="tracks.artists."][data-index="${index}"]`)).map(field => field.value).join(' '));
+
+    beforeEach(async () => {
+      await openRelease(['One', 'Two'], [['One', 'Two'], ['Two', 'One'], ['One']]);
+      await edit('tracks.artists.join', 'vs.', 1);
+    });
+
+    it('changes only the tracks that had the artists of the release, each in its own order', async () => {
+      await click('Remove artist', 1);
+      await click('Add artist');
+      await edit('artists.name', 'Three', 1);
+
+      expect(getTracks()).toEqual(['One , Three', 'One , Three', 'One']);
+    });
+
+    it('puts the next name of a cleared artist in the place of the old one', async () => {
+      await edit('artists.name', '', 1);
+      await edit('artists.name', 'New', 1);
+
+      expect(getTracks()).toEqual(['One , New', 'New vs. One', 'One']);
+    });
+
+    it('changes a join in the tracks that had the one of the release', async () => {
+      await edit('artists.join', '&');
+      expect(getTracks()).toEqual(['One & Two', 'Two vs. One', 'One']);
+
+      await edit('tracks.artists.join', 'feat.');
+      await edit('artists.join', 'x');
+      expect(getTracks()).toEqual(['One feat. Two', 'Two vs. One', 'One']);
+      // The second track has the join after its last artist
+      expect(submit().tracks[1].artists[1]).toEqual({ name: 'One', join: 'x' });
+    });
+
+    it('leaves no join after the artist that becomes the last one', async () => {
+      // The last track keeps another artist, so every track submits its own
+      await openRelease(['One', 'Two'], [['One', 'Two'], ['Three']]);
+      await edit('artists.join', '&');
+      await click('Remove artist', 1);
+
+      const { artists, tracks } = submit();
+
+      expect(artists).toEqual([{ name: 'One', join: ',' }]);
+      expect(tracks[0].artists).toEqual([{ name: 'One', join: ',' }]);
+    });
+
+    it('keeps an artist whose name is cleared in a track that stops following the release', async () => {
+      await click('Add artist');
+      await edit('artists.name', 'Three', 2);
+      await edit('tracks.artists.name', '', 2);
+      await click('Remove track artist');
+      await edit('tracks.artists.name', 'New', 1);
+
+      expect(getTracks()).toEqual(['Two , New', 'Two vs. One , New', 'One']);
+    });
+
+    it('leaves no nameless artist in a track that stops following the release', async () => {
+      await click('Add artist');
+      await click('Remove track artist');
+      await edit('artists.name', 'Three', 2);
+
+      expect(getTracks()).toEqual(['Two', 'Two vs. One , Three', 'One']);
+    });
+
+    it('leaves a track alone after an artist was added in it, but renames it with the others', async () => {
+      await click('Add track artist');
+      await click('Add artist');
+      await edit('artists.name', 'Three', 2);
+      expect(getTracks()).toEqual(['One , Two , ', 'Two vs. One , Three', 'One']);
+
+      await edit('tracks.artists.name', 'New');
+      expect(getValues('artists.name')).toEqual(['New', 'Two', 'Three']);
+      expect(getTracks()).toEqual(['New , Two , ', 'Two vs. New , Three', 'New']);
+
+      await restore('artists.name');
+      expect(getTracks()).toEqual(['One , Two , ', 'Two vs. One , Three', 'One']);
+    });
+
+    it('lets a track follow the release again only after "restore all"', async () => {
+      await click('Remove track artist', 1);
+      await click('Remove artist', 0);
+      expect(getTracks()).toEqual(['One', 'Two', 'One']);
+
+      await click('Restore all original data');
+      expect(getTracks()).toEqual(['One , Two', 'Two , One', 'One']);
+
+      await click('Remove artist', 0);
+      expect(getTracks()).toEqual(['Two', 'Two', 'One']);
+    });
   });
 
   it('keeps the pressed button and the focused field when leaving an edited field re-renders', async () => {
@@ -326,7 +543,7 @@ describe('preview editing', () => {
     field.value = 'Artist One';
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     field.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelectorAll<HTMLElement>('[aria-label="Restore original track artist"]')[1].focus();
+    document.querySelectorAll<HTMLElement>('[aria-label="Remove track artist"]')[1].focus();
     await settle();
 
     expect(getFields('tracks.artists.name')).toHaveLength(0);
@@ -378,6 +595,145 @@ describe('preview editing', () => {
     role.dispatchEvent(new Event('input', { bubbles: true }));
 
     expect(name.style.height).toBe('45px');
+  });
+
+  it('offers no restore for an untouched release', () => {
+    expect(document.querySelector('.discogs-submitter__results .is-restore')).toBeNull();
+  });
+
+  it.each([
+    ['title', 'New Title'],
+    ['number', 'CAT001'],
+    ['tracks.title', 'New Track'],
+  ])('offers to restore %s only while it differs from the parsed value', async (field, value) => {
+    const [parsed] = getValues(field);
+
+    await edit(field, value);
+    expect(getRestoreButton(field)).not.toBeNull();
+
+    await restore(field);
+    expect(getValues(field)[0]).toBe(parsed);
+    expect(getRestoreButton(field)).toBeNull();
+  });
+
+  it('offers to restore a changed country', async () => {
+    const getCountry = () => document.querySelector<HTMLSelectElement>('select.is-country')!;
+    const parsed = getCountry().value;
+
+    getCountry().value = 'Germany';
+    getCountry().dispatchEvent(new Event('change', { bubbles: true }));
+    await click('Restore original country');
+
+    expect(getCountry().value).toBe(parsed);
+    expect(document.querySelector('[aria-label="Restore original country"]')).toBeNull();
+  });
+
+  it('offers no restore for a catalog number that was never parsed and is cleared again', async () => {
+    await edit('number', 'CAT001');
+    await edit('number', '');
+
+    expect(getValues('number')).toEqual(['none']);
+    expect(getRestoreButton('number')).toBeNull();
+  });
+
+  it('moves the focus from the used restore button to its field', async () => {
+    await edit('artists.name', 'Artist New');
+
+    const button = getRestoreButton('artists.name') as SVGElement;
+
+    button.focus();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(document.activeElement).toBe(getFields('artists.name')[0]);
+  });
+
+  it('types nothing into the restored field while the key of the button is still held', async () => {
+    await edit('artists.name', 'Artist New');
+
+    const press = (isRepeat: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: ' ', repeat: isRepeat, bubbles: true, cancelable: true });
+
+      document.activeElement!.dispatchEvent(event);
+
+      return event;
+    };
+
+    (getRestoreButton('artists.name') as SVGElement).focus();
+    press(false);
+
+    expect(document.activeElement).toBe(getFields('artists.name')[0]);
+    expect(press(true).defaultPrevented).toBe(true);
+    // The next press is typing
+    expect(press(false).defaultPrevented).toBe(false);
+    expect(press(true).defaultPrevented).toBe(false);
+  });
+
+  it('counts the empty fields in the status until they are filled', async () => {
+    expect(getStatus().textContent).toContain('Ready to submit');
+
+    await edit('label', '  ');
+    await edit('tracks.title', '', 1);
+    expect(getValues('label')).toEqual(['']);
+    expect(getStatus().textContent).toContain('Empty fields to check: 2');
+    expect(getStatus().classList.contains('is-warning')).toBe(true);
+    expect(getStatus().querySelector('.is-debug')!.hasAttribute('hidden')).toBe(false);
+
+    await edit('label', 'Label Name');
+    expect(getStatus().textContent).toContain('Empty fields to check: 1');
+
+    await click('Restore all original data');
+    expect(getStatus().textContent).toContain('Ready to submit');
+    expect(getStatus().classList.contains('is-success')).toBe(true);
+  });
+
+  it('counts the titles of the release and of a track the store did not give right after the parse', async () => {
+    document.body.innerHTML = '';
+
+    const widget = new Widget();
+    const release = createRelease();
+
+    release.title = '';
+    release.tracks[1].title = '';
+
+    widget.init();
+    widget.open({ ...store, parse: async () => release });
+    await settle();
+
+    expect(getStatus().textContent).toContain('Empty fields to check: 2');
+  });
+
+  it('fits the fields to their text and borders again when the widget gets another width', async () => {
+    let resize = (): void => {};
+
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+
+      observe(): void {}
+    });
+    document.body.innerHTML = '';
+
+    const widget = new Widget();
+
+    widget.init();
+    widget.open(store);
+    await settle();
+
+    // The narrower field needs two lines: 30 of text and 2 of borders
+    const [title] = getFields('title');
+
+    Object.defineProperties(title, {
+      scrollHeight: { value: 30 },
+      clientHeight: { value: 22 },
+      offsetHeight: { value: 24 },
+    });
+    Object.defineProperty(document.querySelector('.discogs-submitter__content'), 'offsetWidth', { value: 300 });
+    resize();
+
+    expect(title.style.height).toBe('32px');
+
+    vi.unstubAllGlobals();
   });
 
   it('discards every edit on "restore all"', async () => {

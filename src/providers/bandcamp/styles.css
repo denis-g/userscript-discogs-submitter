@@ -1,0 +1,5 @@
+/* The store paints every placeholder light grey with `!important`. */
+.discogs-submitter__textarea::placeholder,
+.discogs-submitter__select__search::placeholder {
+  color: rgba(var(--ds-palette-secondary-color), var(--placeholder-opacity, 0.62)) !important;
+}
