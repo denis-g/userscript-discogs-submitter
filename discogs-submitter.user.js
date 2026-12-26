@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discogs Submitter
 // @namespace    discogs-submitter
-// @version      3.7.0
+// @version      3.8.0
 // @author       Denis G. <https://github.com/denis-g>
 // @description  Parse release data from Bandcamp, Qobuz, Juno Download, Beatport, 7digital, Amazon Music, Bleep, HDtracks, Boomkat and submit releases to Discogs.
 // @license      MIT
@@ -16,13 +16,19 @@
 // @match        https://*.bandcamp.com/track/*
 // @match        https://web.archive.org/web/*/*.bandcamp.com*
 // @match        https://*.qobuz.com/*
+// @match        https://web.archive.org/web/*/*qobuz.com*/album/*
 // @match        https://web.archive.org/web/*/*junodownload.com*/*
 // @match        https://*.beatport.com/*
+// @match        https://web.archive.org/web/*/*beatport.com*/release/*
 // @match        https://*.7digital.com/artist/*/release/*
+// @match        https://web.archive.org/web/*/*7digital.com*/artist/*/release/*
 // @match        https://bleep.com/*
 // @match        https://web.archive.org/web/*/bleep.com*/*
 // @match        https://*.hdtracks.com/*
+// @match        https://web.archive.org/web/*/*hdtracks.com*/*
 // @match        https://boomkat.com/*
+// @match        https://web.archive.org/web/*/*boomkat.com*/artists/*
+// @match        https://web.archive.org/web/*/*amazon.*/albums/*
 // @match        https://*.amazon.co.jp/*
 // @match        https://*.amazon.com/*
 // @match        https://*.amazon.ae/*
@@ -87,6 +93,20 @@
         "BBQ",
         "MK",
         "TV",
+        "NYC",
+        "XXL",
+        "MSG",
+        "OMG",
+        "FTG",
+        "RPM",
+        "FKA",
+        "CPU",
+        "FDD",
+        "HDD",
+        "USB",
+        "FTP",
+        "IRC",
+        "IRQ",
         "I",
         "II",
         "III",
@@ -107,15 +127,27 @@
         "XVIII",
         "XIX",
         "MMC",
+        "BPM",
         "DJ",
         "MC",
         "EP",
         "LP",
+        "EDM",
+        "MPC",
+        "LTJ",
+        "RMC",
+        "XCX",
+        "YSR",
+        "BWV",
+        "HWV",
+        "RV",
+        "VB",
         "CD",
         "DVD",
         "HD",
         "MP3",
         "DAT",
+        "BBC",
         "NASA",
         "FBI",
         "CIA",
@@ -127,6 +159,14 @@
         "GDR",
         "DDR"
     ]);
+    var AMBIGUOUS_UPPERCASE_WORDS = new Set([
+        "EST",
+        "OG",
+        "VA"
+    ]);
+    var COUNTRY_CODES = new Set("AD AE AL AM AR AT AU AZ BA BE BG BO BR BY CA CH CL CN CO CR CU CY CZ DE DK DO DZ EC EE EG ES FI FR GB GE GR GT HK HN HR HU ID IE IL IN IQ IR IS IT JM JP KE KR KZ LB LT LU LV MA MD ME MK MT MX MY NG NI NL NO NZ PA PE PH PK PL PR PT PY RO RS RU SA SE SG SI SK SN SV TH TN TR TW UA US UY UZ VE VN ZA".split(" "));
+    var WORK_NUMBER_PATTERN = /^(?:BWV|HWV|RV|VB)\d+$/;
+    var ROMAN_NUMERAL_PATTERN = /^(?!(?:MIX|DIX|LIV|DIV|MMM)$)(?=X.|.{3})M{0,3}(?:C[MD]|D?C{0,3})(?:X[CL]|L?X{0,3})(?:I[XV]|V?I{0,3})$/;
     var SPACE_PATTERN = /\s+/g;
     var WORD_END_PATTERN = /\w$/;
     var PLACEHOLDER_PATTERN = /\{\{p\}\}/g;
@@ -151,7 +191,7 @@
         const xJoiner = escapedJoiners.find((joiner) => joiner.toLowerCase() === "x");
         const strongPattern = `(?:\\s+(?:${strongJoiners.join("|")})(?=\\s+)|\\s*,\\s*)`;
         if (xJoiner) {
-            const xPattern = `\\s+${xJoiner}(?=\\s+(?!${strongJoiners.join("|")}|,))`;
+            const xPattern = `\\s+${xJoiner}(?=\\s+(?!(?:${strongJoiners.join("|")})\\s|,))`;
             return new RegExp(`((?:${strongPattern})+|${xPattern})`, "i");
         }
         return new RegExp(`((?:${strongPattern})+)`, "i");
@@ -160,28 +200,37 @@
         const nonCommaJoiners = joiners.filter((joiner) => joiner !== ",").map((joiner) => escapeRegExp(joiner));
         return new RegExp(`,\\s*(${nonCommaJoiners.join("|")})(?:\\s+|$)`, "gi");
     }
+    var BPM = "\\d{2,3}\\s*bpm\\b(?!\\s+(?:mix|remix|rmx|re-mix|edit|version|rework|dub)\\b)";
+    var TERM_TEMPLATES = [
+        "\\(\\s*{{p}}\\s*\\)",
+        "\\[\\s*{{p}}\\s*\\]",
+        "-\\s*{{p}}\\b$"
+    ];
+    var BONUS_TRACK_PATTERNS = [...buildCreditRegexes([
+        "digital bonus track",
+        "digital bonus",
+        "bonus track",
+        "bonus"
+    ], TERM_TEMPLATES), /^\s*(?:digital\s+)?bonus(?:(?:\s+track)?\s*:|\s+track\s+[-–—])\s*(?=\S)/gi];
     var REMOVE_FROM_TITLE = [
         ...buildCreditRegexes([
             "original mix",
             "original",
             "remaster",
             "remastered",
-            "explicit",
-            "digital bonus track",
-            "digital bonus",
-            "bonus track",
-            "bonus",
+            "explicit"
+        ], TERM_TEMPLATES),
+        ...BONUS_TRACK_PATTERNS,
+        ...buildCreditRegexes([
             "24bit",
             "24 bit",
             "16bit",
             "16 bit"
-        ], [
-            "\\(\\s*{{p}}\\s*\\)",
-            "\\[\\s*{{p}}\\s*\\]",
-            "-\\s*{{p}}\\b$"
-        ]),
+        ], TERM_TEMPLATES),
         ...buildCreditRegexes(["explicit"], ["\\s+{{p}}\\s*$"]),
-        /[([-]?\s*\b\d{2,3}\s*bpm\b\s*[)\]]?/gi
+        /[([]\s*\d{2,3}\s*bpm\s*(?:[)\]]|$)/gi,
+        new RegExp(`(?<=^\\s*|[([]\\s*)${BPM}\\s*(?:[-–—,/|]\\s*)?`, "gi"),
+        new RegExp(`\\s*(?:[-–—,/|]\\s*)?\\b${BPM}`, "gi")
     ];
     var DEFAULT_COUNTRY = "Worldwide";
     var ALLOWED_COUNTRIES = [
@@ -496,7 +545,7 @@
         "Zimbabwe"
     ];
     var NOT_TAPE = "(?<!(?<!re-)\\bmix(?=(?:\\s+|-)tape\\b))";
-    var REMIX_KIND = "(?:vip|extended|instrumental|club|radio|dub|dnb|short|bonus)";
+    var REMIX_KIND = "(?:vip|extended|instrumental|club|radio|single|dub|dnb|short|bonus|\\d{2,3}\\s*bpm)";
     var REMIX_KEYWORDS = [
         "remix",
         "rmx",
@@ -529,8 +578,8 @@
     var CREDIT_NAMES = "((?:[^()[\\]]|\\([^()]*\\)|\\[[^[\\]]*\\]|[([])+?)";
     var GLOBAL_CREDIT_REGEX = [
         createBracketedCredit(),
-        `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
-        `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
+        `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|\\b[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
+        `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|\\b[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
         `(?:\\s+|^){{p}}(?:\\s+\\w+)*\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|,|$))`
     ];
     var COMBINED_ROLE_PATTERN = new RegExp(`\\b${COMBINED_ROLE}\\b`, "gi");
@@ -540,7 +589,25 @@
     var CREDIT_PATTERN = new RegExp(`\\b${NEXT_CREDIT}`, "i");
     var VERSION_END_PATTERN = /\S\s+(?:(?:re-?)?mix|(?:re-)?edit)$/i;
     var STUDIO_ROLE_PATTERN = /^(?:mix|edit)(?:ed)?$/i;
+    var SHORT_FEAT_PATTERN = /(?<=\S\s+|[([]\s*)f\.\s*(?=[\p{Lu}\p{N}])/gu;
     var REMIX_ROLE_PATTERN = /^(?:(?:re-?)?mix(?:ed)?|(?:re-)?edit(?:ed)?|reworked|rebuilt)$/i;
+    var TEXT_CREDIT_ROLES = {
+        "Engineer": /^(?:\w+\s+)?engineer(?:s|ed|ing)?$/i,
+        "Mixed By": /^mix(?:ed|ing)?$/i,
+        "Recorded By": /^record(?:ed|ing)$/i,
+        "Photography By": /^photo(?:s|graph(?:s|y|ed)?)?$/i,
+        "Music By": /^music$/i,
+        "Lyrics By": /^lyrics$/i,
+        "Words By": /^words$/i,
+        "Arranged By": /^arrange(?:d|ments?)$/i
+    };
+    var TEXT_ROLE = "(?:(?:(?:recording|mix(?:ing)?|sound|audio)\\s+)?engineer(?:s|ed|ing)?|mix(?:ed|ing)?|record(?:ed|ing)|photo(?:s|graph(?:s|y|ed)?)?|music|lyrics|words|arrange(?:d|ments?)|written|composed|produced|master(?:ed|ing)?|compiled|performed|played|edited|curated|selected|design(?:ed)?|artwork|layout)\\b";
+    var TEXT_ROLES = `${TEXT_ROLE}(?:\\s*(?:[,/&+]|\\band\\b)\\s*(?:(?:&|and)\\s+)?${TEXT_ROLE})*`;
+    var TEXT_CREDIT_PATTERN = new RegExp(`(?:^|[,;/|(&+]\\s*|\\.\\s+|\\b(?:and|with)\\s+)(?:(?:all|original|additional|cover)\\s+){0,2}(${TEXT_ROLES})(?:(?:(?<=ed)(?:\\s+\\w+){1,6}?)?\\s+by\\b|(?<!recorded)(?:\\s*:|\\s+[-–—](?=\\s)))[\\s:]*([^\\s:()[\\]/;,](?:[^()[\\]/;,]|\\([^()]*\\))*?)(?=[)[\\]/;,]|$|\\s(?:and|&|with)\\s+(?:\\w+\\s+)?(?:${TEXT_ROLES}|\\w+)\\s+by\\b)`, "gi");
+    var TEXT_CREDIT_SEPARATOR_PATTERN = new RegExp(`\\s+[|•·–—-]\\s+(?=(?:\\w+\\s+){0,2}(?:${TEXT_ROLES}|art)(?:\\s+by\\b|\\s*:))`, "i");
+    var TEXT_ROLE_PATTERN = new RegExp(`\\b${TEXT_ROLE}`, "gi");
+    var TRACK_CREDIT_PATTERN = new RegExp(`^([^:]+):\\s*(?:\\w+\\s+)?${TEXT_ROLES}\\s+by\\b`, "i");
+    var DJ_MIX_TITLE_PATTERN = /([([])\s*(?:(compiled|selected|curated)\s*(?:[,&+]|and\b)\s*)?mix(?:ed)?(?:\s*(?:[,&+]|and\b)\s*(compiled|selected|curated))?\s+by\b[\s:]*([^\s:()[\]](?:[^()[\]]|\([^()]*\))*)([)\]])/gi;
     var ARTIST_CREDIT_ROLES = {
         "Featuring": buildCreditRegexes([
             "featuring",
@@ -606,6 +673,7 @@
         ], GLOBAL_CREDIT_REGEX)
     };
     var DISTRIBUTORS = ["DistroKid", "SoundCloud Direct"];
+    var DISTRIBUTOR_LABEL_PATTERN = /^\d+ records dk$/i;
     var TITLE_FORMAT = {
         "Album": ["remix album", "rmx album"],
         "Mini-Album": [],
@@ -616,8 +684,8 @@
             "Extended Play"
         ],
         "Maxi-Single": ["maxi single", "maxi-single"],
-        "Single": ["single"],
-        "Compilation": ["compilation", "compiled by"],
+        "Single": /(?:[([,]|\s[-–—])\s*single\s*(?:[()[\],]|$)|(?<!\bmaxi)\s+single\s*(?:[)\]]|$)/i,
+        "Compilation": /\bcompilation\b|\bcompiled(?:\s*(?:[,&+]|and\b)\s*mix(?:ed)?)?\s+by\b/i,
         "Deluxe Edition": [
             "deluxe edition",
             "deluxe version",
@@ -632,7 +700,7 @@
             "ltd edition",
             "ltd version"
         ],
-        "Mixed": ["mix by", "mixed by"],
+        "Mixed": /\bdj[\s-]mix(?:ed)?\b|(?<!\bre-)\bmix(?:ed)?(?:\s*(?:[,&+]|and\b)\s*(?:compiled|selected|curated))?\s+by\b/i,
         "Mixtape": [
             "mixtape",
             "mix tape",
@@ -654,6 +722,7 @@
         "|",
         "And",
         "&",
+        "+",
         "X",
         "×",
         "With",
@@ -662,20 +731,206 @@
         "Vs.",
         "Versus",
         "Present",
+        "Presents",
+        "Pres",
         "Pres.",
         "Aka",
+        "A.k.a.",
         "Meets"
     ];
+    var PRESENTER_JOINER_PATTERN = /^pres(?:ents?|\.)?$/i;
+    var ALIAS_JOINER_PATTERN = /^a(?:ka|\.k\.a\.)$/i;
+    var BRACKETED_ALIAS_PATTERN = /\s*[([]\s*(?:aka|a\.k\.a\.?)\s[^()[\]]+[)\]]/gi;
     var joinerPattern = buildJoinerPattern(ARTIST_JOINERS);
     var oxfordPattern = buildOxfordPattern(ARTIST_JOINERS);
     var NOT_ON_LABEL = "Not On Label";
+    var LABEL_NAME_PATTERN = /\b(?:records|recordings|label)\b/i;
+    var CREDIT_ROLES = [
+        "A&R",
+        "Abridged By",
+        "Accompanied By",
+        "Adapted By",
+        "Adapted By (Text)",
+        "Administrator",
+        "Advisor",
+        "Animation",
+        "Arranged By",
+        "Art Direction",
+        "Artificial Intelligence (AI)",
+        "Artwork",
+        "Artwork By",
+        "Assemblage",
+        "Author",
+        "Authoring",
+        "Backing Band",
+        "Band",
+        "Booking",
+        "Booklet Editor",
+        "Brass Band",
+        "Calligraphy",
+        "Camera Operator",
+        "CGI Artist",
+        "Choreography",
+        "Chorus Master",
+        "Cinematographer",
+        "Co-producer",
+        "Collected By",
+        "Commissioned By",
+        "Compilation Producer",
+        "Compiled By",
+        "Composed By",
+        "Concept By",
+        "Concert Band",
+        "Concertmaster",
+        "Concertmistress",
+        "Conductor",
+        "Consultant",
+        "Contractor",
+        "Coordinator",
+        "Copyist",
+        "Costume Designer",
+        "Cover",
+        "Created By",
+        "Creative Director",
+        "Crew",
+        "Curated By",
+        "Design",
+        "Design Concept",
+        "Desk-top Publishing",
+        "Direct Metal Mastering By",
+        "Directed By",
+        "Director Of Photography",
+        "DJ Mix",
+        "Dramaturge",
+        "Drawing",
+        "Edited By",
+        "Editor",
+        "Engineer",
+        "Ensemble",
+        "Equipment",
+        "Executive Producer",
+        "Executive-Producer",
+        "Featuring",
+        "Field Recording",
+        "Film Director",
+        "Film Editor",
+        "Film Producer",
+        "Film Technician",
+        "Filmed By",
+        "Flamenco Dance",
+        "Footage By",
+        "Gaffer",
+        "Graphic Design",
+        "Graphics",
+        "Grip",
+        "Guest",
+        "Hair",
+        "Hosted By",
+        "Illustration",
+        "Image Editor",
+        "Instrument Builder",
+        "Instrumentation By",
+        "Lacquer Cut By",
+        "Lathe Cut By",
+        "Lathe Designer",
+        "Layout",
+        "Leader",
+        "Legal",
+        "Lettering",
+        "Libretto By",
+        "Lighting",
+        "Lighting Director",
+        "Liner Notes",
+        "Lithography",
+        "Logo",
+        "Luthier",
+        "Lyrics By",
+        "Make-Up",
+        "Management",
+        "Marketing",
+        "Mastered By",
+        "Merchandising",
+        "Mixed By",
+        "Model",
+        "Music By",
+        "Music Consultant",
+        "Music Director",
+        "Music Librarian",
+        "Musical Assistance",
+        "Musician",
+        "Orchestra",
+        "Orchestrated By",
+        "Other",
+        "Overdubbed By",
+        "Painting",
+        "Performer",
+        "Photography",
+        "Photography By",
+        "Plated By",
+        "Post Production",
+        "Presenter",
+        "Producer",
+        "Product Manager",
+        "Production Manager",
+        "Programmed By",
+        "Project Manager",
+        "Promotion",
+        "Proofreader",
+        "Public Relations",
+        "Realization",
+        "Recorded By",
+        "Recording Supervisor",
+        "Reissue Producer",
+        "Remastered By",
+        "Remix",
+        "Repetiteur",
+        "Research",
+        "Restoration",
+        "Scenographer",
+        "Score",
+        "Score Editor",
+        "Screen Printing",
+        "Screenwriter",
+        "Script By",
+        "Sequenced By",
+        "Set Designer",
+        "Sleeve",
+        "Sleeve Notes",
+        "Soloist",
+        "Songwriter",
+        "Sound Designer",
+        "Stage Manager",
+        "Stylist",
+        "Supervised By",
+        "Tap Dance",
+        "Tape Op",
+        "Technician",
+        "Text By",
+        "Tour Manager",
+        "Tracking By",
+        "Transcription By",
+        "Transferred By",
+        "Translated By",
+        "Tuner",
+        "Typography",
+        "Video Director",
+        "Video Editor",
+        "Video Producer",
+        "Video Technician",
+        "Videography",
+        "VJ",
+        "Vocal Coach",
+        "Words By",
+        "Written By",
+        "Written-By"
+    ];
     var bugs = { "url": "https://github.com/denis-g/userscript-discogs-submitter/issues" };
     var info = typeof GM_info !== "undefined" ? GM_info : null;
     var LOG_PREFIX = "[Discogs Submitter]";
     var USERSCRIPT = {
         ID: info?.script?.namespace || "discogs-submitter",
         NAME: info?.script?.name || "discogs-submitter",
-        VERSION: info?.script?.version || "3.7.0",
+        VERSION: info?.script?.version || "3.8.0",
         HOMEPAGE: info?.script?.homepage || "https://github.com/denis-g/userscript-discogs-submitter",
         SUPPORT_URL: info?.script?.supportURL || bugs?.url,
         FUNDING_URL: "https://buymeacoffee.com/denis_g"
@@ -709,7 +964,7 @@
     }
     function capitalizeString(text) {
         if (!text) return "";
-        return text.trim().replace(/[’`´]/g, "'").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").split(/(\s+|(?=\/)|(?<=\/))/).map((word, index, words) => {
+        return text.trim().replace(/[‘’‛ʼ`´]/g, "'").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").split(/(\s+|(?=\/)|(?<=\/))/).map((word, index, words) => {
             if (!word || /\s+/.test(word) || word === "/") return word;
             if (/\$\p{L}/u.test(word)) return word;
             const match = word.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}](?:.*?[\p{L}\p{N}])?)([^\p{L}\p{N}]*)$/iu);
@@ -717,7 +972,7 @@
             const prefix = match[1];
             const core = match[2];
             const suffix = match[3];
-            if (/^[A-Z](?:\.[A-Z])+\.?$/i.test(core + suffix)) return prefix + (core + suffix).toUpperCase();
+            if (/^[A-Z](?:\.[A-Z])+$/i.test(core)) return prefix + core.toUpperCase() + suffix;
             const upperCoreNoDots = core.toUpperCase().replace(/\./g, "");
             const isWordAMorPM = upperCoreNoDots === "AM" || upperCoreNoDots === "PM";
             const isFusedTime = /^\d+(?::\d+)?(?:AM|PM)$/.test(upperCoreNoDots);
@@ -729,12 +984,18 @@
                 }
                 if (isTimeContext) return prefix + upperCoreNoDots + suffix;
             }
-            if (UPPERCASE_WORDS.has(upperCoreNoDots)) return prefix + upperCoreNoDots + suffix;
+            if (upperCoreNoDots.split(/[-–—]/).every((part) => UPPERCASE_WORDS.has(part) || ROMAN_NUMERAL_PATTERN.test(part) || WORK_NUMBER_PATTERN.test(part))) return prefix + upperCoreNoDots + suffix;
+            if ((COUNTRY_CODES.has(core) && prefix.endsWith("(") && suffix.startsWith(")") || AMBIGUOUS_UPPERCASE_WORDS.has(core)) && (words.length === 1 || /\p{Ll}/u.test(text))) return word;
             const hasUppercaseAfterFirst = /[^\p{L}\p{N}]*[\p{L}\p{N}].*\p{Lu}/u.test(core);
             const hasLowercase = /\p{Ll}/u.test(core);
             if (hasUppercaseAfterFirst && hasLowercase) return prefix + core + suffix;
             return prefix + core.charAt(0).toUpperCase() + core.slice(1).toLowerCase() + suffix;
         }).join("");
+    }
+    function capitalizeName(name) {
+        const country = name?.match(/\(([A-Z]{2})\)\s*$/)?.[1];
+        const capitalizedName = capitalizeString(name);
+        return country && COUNTRY_CODES.has(country) ? capitalizedName.replace(/\([a-z]{2}\)$/i, `(${country})`) : capitalizedName;
     }
     function extractBpm(text) {
         if (!text) return;
@@ -754,6 +1015,7 @@
     }
     var MAX_CREDIT_LENGTH = 150;
     var MAX_NAME_WORDS = 5;
+    var MEMBER_OF_BAND_PATTERN = /^(?!(?:the|an?)\s)\S+(?:\s+\S+){1,2}\s+of\s+\S+(?:\s+\S+){0,4}$/i;
     var MAX_RELEASE_ARTISTS = 5;
     var PROMO_BLACKLIST_PATTERN = /\b(?:tracks?|music|album|exclusive|material|songs?|ep|lp|release|available|digital|vinyl|download|stream|out\s+now|listen|debut|compilation|collection)\b/i;
     var NAME_PREFIXES = new Set([
@@ -770,11 +1032,13 @@
         "ltd",
         "vol"
     ]);
-    function isValidCreditPhrase(text) {
+    function isValidCreditPhrase(text, canNameBand = false) {
         if (!text || text.length > MAX_CREDIT_LENGTH) return false;
         if (PROMO_BLACKLIST_PATTERN.test(text)) return false;
         return !text.split(joinerPattern).filter(Boolean).some((block) => {
-            return block.trim().replace(/[.,;!"'()[\]{}<>:]/g, "").split(/\s+/).filter(Boolean).length > MAX_NAME_WORDS;
+            const cleanBlock = block.trim().replace(/[.,;!"'()[\]{}<>:]/g, "");
+            if (canNameBand && MEMBER_OF_BAND_PATTERN.test(cleanBlock)) return false;
+            return cleanBlock.split(/\s+/).filter(Boolean).length > MAX_NAME_WORDS;
         });
     }
     function isStudioCredit(credit) {
@@ -800,7 +1064,7 @@
         const remixRole = creditRoles.find((role) => REMIX_ROLE_PATTERN.test(role));
         return creditRoles.filter((role) => role === remixRole || !REMIX_ROLE_PATTERN.test(role));
     }
-    function separateCombinedRoles(text) {
+    function separateCombinedRoles(text, cleanNames) {
         return splitCredits(text.replace(/([([])([^()[\]]+)([)\]])/g, (_group, opening, content, closing) => {
             const [firstPart, ...credits] = splitCredits(content);
             return [firstPart, ...credits.filter((credit) => !isStudioCredit(credit))].map((part) => `${opening}${part}${closing}`).join(" ");
@@ -809,17 +1073,22 @@
             const isSubtitle = credit.includes(`${roles}:`) && creditRoles.every((role) => REMIX_ROLE_PATTERN.test(role));
             if (creditRoles.length === 0 || isSubtitle || !isValidCreditPhrase(names)) return credit;
             return creditRoles.map((role) => `${opening}${role} By${names}${closing}`).join(" ");
-        }).replace(OPEN_COMBINED_CREDIT_PATTERN, (credit, roles, names) => {
+        }).replace(OPEN_COMBINED_CREDIT_PATTERN, (credit, roles, rawNames) => {
             const creditRoles = getCombinedRoles(roles);
+            const names = cleanNames(rawNames);
             if (creditRoles.every((role) => REMIX_ROLE_PATTERN.test(role)) || !isValidCreditPhrase(names)) return credit;
             return creditRoles.map((role) => `(${role} By ${names.trim()})`).join(" ");
         });
     }
+    function removeAliases(parts) {
+        const isAlias = (index) => index % 2 === 0 && ALIAS_JOINER_PATTERN.test(parts[index - 1]?.trim() ?? "");
+        return parts.filter((_part, index) => !isAlias(index) && !isAlias(index + 1));
+    }
     function parseArtists(artistString, extraArtists = null) {
         if (!artistString) return [];
-        let processedString = artistString.replace(oxfordPattern, " $1 ");
+        let processedString = artistString.replace(SHORT_FEAT_PATTERN, "feat. ").replace(BRACKETED_ALIAS_PATTERN, "").replace(oxfordPattern, " $1 ");
         if (extraArtists) processedString = extractExtraArtists(processedString, extraArtists);
-        const parts = processedString.split(joinerPattern);
+        const parts = removeAliases(processedString.split(joinerPattern));
         const artists = [];
         for (let index = 0; index < parts.length; index += 2) {
             const rawName = parts[index].trim();
@@ -832,14 +1101,21 @@
                         name,
                         join: originalJoin || join || ","
                     });
+                    if (extraArtists && join && PRESENTER_JOINER_PATTERN.test(join.trim())) {
+                        const presenters = artists.filter((artist) => !extraArtists.some((existing) => existing.name === artist.name && existing.role === "Presenter"));
+                        extraArtists.push(...presenters.map((presenter) => ({
+                            name: presenter.name,
+                            role: "Presenter"
+                        })));
+                    }
                 }
             }
         }
         return artists;
     }
-    function extractExtraArtists(text, extraArtists, preserveRoles = []) {
+    function extractExtraArtists(text, extraArtists, preserveRoles = [], cleanNames = (names) => names) {
         if (!text) return "";
-        let processedText = separateCombinedRoles(text);
+        let processedText = separateCombinedRoles(text, cleanNames);
         for (const [role, patterns] of Object.entries(ARTIST_CREDIT_ROLES)) {for (const pattern of patterns) {processedText = processedText.replace(pattern, (fullMatch, capturedName) => {
             if (typeof capturedName !== "string") return fullMatch;
             let cleanCapture = capturedName.replace(/[:,;\s]+$/, "").replace(/(?<!\b[a-z])\.\s*$/i, "").trim();
@@ -853,7 +1129,8 @@
                 }
                 cleanCapture = validName;
             }
-            if (isValidCreditPhrase(cleanCapture)) {
+            cleanCapture = cleanNames(cleanCapture);
+            if (isValidCreditPhrase(cleanCapture, role === "Featuring" && /^[([]/.test(fullMatch))) {
                 parseArtists(cleanCapture, extraArtists).forEach((artist) => {
                     if (artist.name && !extraArtists.some((existing) => existing.name === artist.name && existing.role === role)) {extraArtists.push({
                         name: artist.name,
@@ -870,7 +1147,7 @@
     function normalizeArtistName(rawName, extraArtists) {
         let name = cleanString(rawName) ?? "";
         if (extraArtists) name = extractExtraArtists(name, extraArtists);
-        return capitalizeString(name);
+        return capitalizeName(name);
     }
     function normalizeArtists(artists, extraArtists = null) {
         if (!artists) {return [{
@@ -903,6 +1180,49 @@
         const guests = new Set(tracks.flatMap((track) => track.extraartists.filter(({ role }) => role === "Remix" || role === "Featuring").map(({ name }) => name.toLowerCase())));
         const others = artists.filter(({ name }) => performers.has(name.toLowerCase()) || !guests.has(name.toLowerCase()));
         return others.length > 0 ? closeArtistList(others) : artists;
+    }
+    function toNameKey(name) {
+        return name.trim().normalize("NFC").toLowerCase();
+    }
+    function removeRepeatedGuests(release) {
+        const getGuests = (credits) => new Set(credits.filter(({ role }) => role === "Featuring").map(({ name }) => toNameKey(name)));
+        const tracks = release.tracks.map((track) => {
+            const guests = getGuests(track.extraartists);
+            const others = track.artists.filter(({ name }) => !guests.has(toNameKey(name)));
+            if (others.length === track.artists.length) return track;
+            if (others.length > 0) {return {
+                ...track,
+                artists: closeArtistList(others)
+            };}
+            const performers = new Set(track.artists.map(({ name }) => toNameKey(name)));
+            return {
+                ...track,
+                extraartists: track.extraartists.filter(({ name, role }) => role !== "Featuring" || !performers.has(toNameKey(name)))
+            };
+        });
+        const trackNames = new Set(tracks.flatMap((track) => [...getGuests(track.extraartists), ...track.artists.map(({ name }) => toNameKey(name))]));
+        return {
+            ...release,
+            tracks,
+            extraartists: release.extraartists.filter(({ name, role }) => role !== "Featuring" || !trackNames.has(toNameKey(name)))
+        };
+    }
+    function getInitials(name) {
+        const words = toNameKey(name).split(/\s+/).filter((word) => word !== "the");
+        return words.length > 2 ? words.map((word) => word[0]).join("") : "";
+    }
+    function replaceCompilationArtist(artists, tracks) {
+        const releaseNames = new Set(artists.flatMap(({ name }) => [toNameKey(name), getInitials(name)]));
+        const performers = new Set(tracks.map((track) => toNameKey(track.artists[0]?.name ?? "")).filter(Boolean));
+        const isOwnTrack = (track) => {
+            const versions = track.title.match(/[([][^()[\]]*[)\]]/g) ?? [];
+            return track.artists.some(({ name }) => releaseNames.has(toNameKey(name))) || versions.some((version) => artists.some(({ name }) => hasName(version, name)));
+        };
+        if (performers.size < 4 || tracks.some(isOwnTrack)) return artists;
+        return [{
+            name: VARIOUS_ARTIST_NAME,
+            join: ","
+        }];
     }
     function closeArtistList(artists) {
         return artists.map((artist, index) => index === artists.length - 1 ? {
@@ -940,6 +1260,9 @@
             join: ","
         }] : normalized;
     }
+    function splitRoles(role) {
+        return (role ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+    }
     function groupExtraArtists(artists) {
         if (!Array.isArray(artists) || !artists.length) return [];
         const nameKeys = new Map();
@@ -952,7 +1275,7 @@
                 nameKeys.set(normalizedName, trimmedName);
                 roleGroups.set(normalizedName, new Set());
             }
-            roleGroups.get(normalizedName).add(artist.role.trim());
+            splitRoles(artist.role).forEach((role) => roleGroups.get(normalizedName).add(role));
         });
         return Array.from(nameKeys.entries()).map(([key, name]) => {
             return {
@@ -998,7 +1321,7 @@
             const month = parseMonth(groups.month);
             if (month) return `${groups.year}-${month}-${(groups.day ?? "").padStart(2, "0")}`;
         }
-        return date;
+        return null;
     }
     function normalizeDuration(rawDuration) {
         if (!rawDuration) return "";
@@ -1046,9 +1369,8 @@
         if (!title) return [];
         const detectedFormats = new Set();
         for (const [description, keywords] of Object.entries(TITLE_FORMAT)) {
-            if (keywords.length === 0) continue;
-            const pattern = `\\b(?:${keywords.map((keyword) => escapeRegExp(keyword)).join("|")})\\b`;
-            if (new RegExp(pattern, "i").test(title)) detectedFormats.add(description);
+            if (Array.isArray(keywords) && keywords.length === 0) continue;
+            if ((Array.isArray(keywords) ? new RegExp(`\\b(?:${keywords.map((keyword) => escapeRegExp(keyword)).join("|")})\\b`, "i") : keywords).test(title)) detectedFormats.add(description);
         }
         return Array.from(detectedFormats);
     }
@@ -1056,21 +1378,38 @@
     var TECHNICAL_PART_PATTERN = /^(?:intro|outro|skit|reprise|interlude)$/i;
     var NUMBERED_PART_PATTERN = /^(?:volume|vol|part|pt|chapter|act|episode)(?:\.?\s*\d+|(?:\.\s*|\s+)[ivx]+)$/i;
     function separateVersionFromFeat(title) {
-        return title.replace(FEAT_WITH_VERSION_PATTERN, "$1) ($2");
+        return title.replace(SHORT_FEAT_PATTERN, "feat. ").replace(FEAT_WITH_VERSION_PATTERN, "$1) ($2");
     }
     function removeTitleTerms(title) {
-        return REMOVE_FROM_TITLE.reduce((text, pattern) => text.replace(pattern, "").trim(), title);
+        return REMOVE_FROM_TITLE.reduce((text, pattern) => text.replace(pattern, "").trim(), title).replace(/\s+(?=[)\],])/g, "");
+    }
+    function isBonusTrack(rawTitle) {
+        let title = rawTitle ?? "";
+        return REMOVE_FROM_TITLE.some((pattern) => {
+            const cleanedTitle = title.replace(pattern, "").trim();
+            const isMark = BONUS_TRACK_PATTERNS.includes(pattern) && cleanedTitle !== title.trim();
+            title = cleanedTitle;
+            return isMark;
+        });
     }
     function normalizeTitle(rawTitle, extraArtists = null) {
         if (!rawTitle) return "";
-        let title = removeTitleTerms(capitalizeString(separateVersionFromFeat(rawTitle)));
+        let title = removeTitleTerms(capitalizeString(separateVersionFromFeat(rawTitle).replace(/([^\s([])([[(])(?!(?:[a-z]|e[drs])\))/g, "$1 $2")));
         if (extraArtists) title = extractExtraArtists(title, extraArtists, ["Remix"]);
-        title = title.replace(/(\S)([[(])/g, "$1 $2");
         return cleanString(title) || "";
+    }
+    function separateDjMix(title) {
+        return title.replace(DJ_MIX_TITLE_PATTERN, (_credit, opening, roleBefore, roleAfter, names, closing) => {
+            const compilerRole = roleBefore || roleAfter;
+            return `${compilerRole ? `${opening}${compilerRole} by ${names}${closing} ` : ""}${opening}DJ Mix by ${names}${closing}`;
+        });
     }
     function normalizeAlbumTitle(rawTitle, extraArtists) {
         const titleCredits = [];
-        const title = normalizeTitle(rawTitle, titleCredits);
+        const title = normalizeTitle(separateDjMix(rawTitle ?? ""), titleCredits);
+        const djs = new Set(titleCredits.filter(({ role }) => role === "DJ Mix").map(({ name }) => name));
+        const otherCredits = extraArtists.filter(({ name, role }) => role !== "Mixed By" || !djs.has(name));
+        extraArtists.splice(0, extraArtists.length, ...otherCredits);
         extraArtists.push(...titleCredits.filter(({ name, role }) => role !== "Remix" && !extraArtists.some((existing) => existing.name === name && existing.role === role)));
         return title;
     }
@@ -1083,13 +1422,15 @@
             if (!(NUMBERED_PART_PATTERN.test(artistPart) || TECHNICAL_PART_PATTERN.test(artistPart) || TECHNICAL_PART_PATTERN.test(titlePart))) {return {
                 artists: normalizeArtists(artistPart, extraArtists),
                 title: normalizeTitle(titlePart, extraArtists),
-                bpm: extractBpm(rawTitle)
+                bpm: extractBpm(rawTitle),
+                isBonus: isBonusTrack(rawTitle)
             };}
         }
         return {
             artists: defaultArtists,
             title: normalizeTitle(rawTitle || "", extraArtists),
-            bpm: extractBpm(rawTitle)
+            bpm: extractBpm(rawTitle),
+            isBonus: isBonusTrack(rawTitle)
         };
     }
     var DEFAULT_RETRIES = 2;
@@ -1188,6 +1529,7 @@
     }
     var COVER_SIZE = 800;
     var THUMB_SIZE$1 = 350;
+    var PAGE_TRACK_SELECTOR = ".release-track, .tracklist tr[itemprop=\"tracks\"]";
     async function getData$2() {
         const releaseId = getTextFromTag(".release-info", null, "data-releaseid");
         if (!releaseId) throw new Error("Release ID not found on the page.");
@@ -1196,39 +1538,64 @@
             headers: { Accept: "application/json" },
             responseType: "json"
         });
-        if (!tracks?.length) throw new Error("No tracks found for this release.");
+        const audioTracks = tracks?.filter(({ type }) => !type || type === "audio");
+        if (!audioTracks?.length) throw new Error("No tracks found for this release.");
+        return audioTracks;
+    }
+    function getPageData() {
+        const artistName = getTextFromTag(".release-info-artist a, #release-artist") ?? "";
+        const image = getTextFromTag(".release-packshot-image img, img[itemprop=\"image\"]", null, "src") ?? "";
+        const release = {
+            title: getTextFromTag(".release-info-title, #release-title") ?? "",
+            artist: { name: artistName },
+            label: { name: getTextFromTag(".release-label-info .release-data-info, .release-details .recordlabel") ?? "" },
+            image: image.replace(/^\/\//, "https://")
+        };
+        const tracks = Array.from(document.querySelectorAll(PAGE_TRACK_SELECTOR), (row) => ({
+            release,
+            artist: { name: getTextFromTag("[data-artist]", row, "data-artist") ?? getTextFromTag(".release-track-list-additional a", row) ?? artistName },
+            title: getManyTextFromTags(".release-track-name p:not(.release-track-list-additional), .trackname a, .trackadditional", row).join(" "),
+            duration: getTextFromTag(".release-track-time, .tracktime", row) ?? ""
+        }));
+        if (tracks.length === 0) throw new Error("No tracks found for this release.");
         return tracks;
     }
     function getFullTitle(track) {
-        const { title, version } = track;
+        const { title } = track;
+        const version = track.version?.replace(/\s*\[explicit\]$/i, "");
         return !version || [`(${version})`, `[${version}]`].some((part) => title.toLowerCase().includes(part.toLowerCase())) ? title : `${title} (${version})`;
     }
     function getReleaseDate() {
-        const date = getTextFromTag(".release-data-label + .release-data-info");
-        return location.hostname === "us.7digital.com" ? date?.replace(/^(\d+)\/(\d+)\//, "$2/$1/") ?? null : date;
+        const date = getTextFromTag(".release-data-label + .release-data-info") ?? getTextFromTag(".release-details li:has(.recordlabel)");
+        return /\/us\.7digital\.com/.test(location.href) ? date?.replace(/(\d+)\/(\d+)\/(?=\d{4})/, "$2/$1/") ?? null : date;
     }
     var sevendigital = {
         id: "7digital",
-        test: matchUrls("https://*.7digital.com/artist/*/release/*"),
+        test: matchUrls("https://*.7digital.com/artist/*/release/*", "https://web.archive.org/web/*/*7digital.com*/artist/*/release/*"),
+        hasRelease: () => !isWebarchive() || document.querySelector(PAGE_TRACK_SELECTOR) !== null,
         supports: { formats: ["FLAC", "MP3"] },
         parse: async () => {
-            const data = await getData$2();
+            const data = isWebarchive() ? getPageData() : await getData$2();
             const smallCover = data[0].release.image?.replace(`_${COVER_SIZE}`, `_${THUMB_SIZE$1}`);
             const albumCover = data[0].release.image;
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists([data[0].release.artist.name], albumExtraArtists);
-            const albumTitle = normalizeAlbumTitle(data[0].release.title, albumExtraArtists);
+            const rawAlbumTitle = data[0].release.title;
+            const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
             const albumLabel = data[0].release.label.name;
             const albumReleased = normalizeReleaseDate(getReleaseDate());
             const albumTracks = data.map((track, index) => {
                 const trackPosition = `${index + 1}`;
                 const trackExtraArtists = [];
+                const trackArtists = normalizeArtists(track.artist.name, trackExtraArtists);
+                const rawTrackTitle = getFullTitle(track);
                 return {
                     pos: trackPosition,
                     extraartists: trackExtraArtists,
-                    artists: normalizeArtists(track.artist.name, trackExtraArtists),
-                    title: normalizeTitle(getFullTitle(track), trackExtraArtists),
-                    duration: normalizeDuration(track.duration)
+                    artists: trackArtists,
+                    title: normalizeTitle(rawTrackTitle, trackExtraArtists),
+                    duration: normalizeDuration(track.duration),
+                    isBonus: isBonusTrack(rawTrackTitle)
                 };
             });
             return {
@@ -1237,35 +1604,43 @@
                 extraartists: albumExtraArtists,
                 artists: albumArtists,
                 title: albumTitle,
+                rawTitle: rawAlbumTitle,
                 label: albumLabel,
                 released: albumReleased,
-                is24Bit: getManyTextFromTags(".release-info .release-format-label").some(is24BitText),
+                is24Bit: getManyTextFromTags(".release-info .release-format-label, .release-info .package-info-type").some(is24BitText),
                 tracks: albumTracks
             };
         }
     };
-    var HEADER_SELECTOR = "#main_content music-detail-header";
+    var HEADER_SELECTOR = "music-detail-header[headline]";
+    var TRACK_SELECTOR = "[data-testid=\"ListItem,album-descriptive-row-item\"]";
+    var PREVIOUS_TRACK_SELECTOR = "music-text-row";
+    var OLDEST_TRACK_SELECTOR = "tr.albumDetailsListItem";
+    var COPYRIGHT_PATTERN = /^\s*(?:[℗©]|\([CP]\)\s*\d{4}\b)/i;
     function stripCopyright(copyright) {
-        return copyright?.replace(/^(?:[℗©\s]+(?:\d{4}\b[\s:]*)?)+/, "").replace(/[℗©].*|,?\s+under\s+(?:an?\s+)?(?:exclusive\s+)?licen[cs]e\b.*/is, "").trim() ?? null;
+        return copyright?.replace(/\([CP]\)(?=\s*\d{4}\b)/gi, "©").replace(/^(?:[℗©\s]+(?:\d{4}\b[\s:]*)?)+/, "").replace(/[℗©].*|,?\s+under\s+(?:an?\s+)?(?:exclusive\s+)?licen[cs]e\b.*/is, "").trim() ?? null;
     }
     function parseCurrentLayout() {
         const albumThumb = getTextFromTag("[data-testid=\"Tile_ImageBackground\"] img", null, "src");
         const albumExtraArtists = [];
         const albumArtists = normalizeMainArtists(getTextFromTag("[data-testid=\"PageHeaderMetadata_Primary\"]"), albumExtraArtists);
-        const albumTitle = normalizeAlbumTitle(getTextFromTag("[data-testid=\"PageHeaderMetadata_Headline\"]"), albumExtraArtists);
-        const copyright = Array.from(document.querySelectorAll("div")).find((element) => element.children.length === 0 && /^\s*[℗©]/.test(element.textContent));
-        const albumTracks = Array.from(document.querySelectorAll("[data-testid=\"ListItem,album-descriptive-row-item\"]")).map((track, index) => {
+        const rawAlbumTitle = getTextFromTag("[data-testid=\"PageHeaderMetadata_Headline\"]");
+        const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
+        const copyright = Array.from(document.querySelectorAll("div")).find((element) => element.children.length === 0 && COPYRIGHT_PATTERN.test(element.textContent));
+        const albumTracks = Array.from(document.querySelectorAll(TRACK_SELECTOR)).map((track, index) => {
             const trackExtraArtists = [];
             const trackArtistNames = getManyTextFromTags("a[href*=\"/artists/\"]", track);
             const trackArtists = normalizeArtists(trackArtistNames.length > 0 ? trackArtistNames : albumArtists.map((artist) => artist.name), trackExtraArtists);
-            const trackTitle = normalizeTitle(track.getAttribute("aria-label"), trackExtraArtists);
+            const rawTrackTitle = track.getAttribute("aria-label");
+            const trackTitle = normalizeTitle(rawTrackTitle, trackExtraArtists);
             const trackDuration = Array.from(track.querySelectorAll("[aria-label]"), (element) => element.getAttribute("aria-label") || "").findLast((label) => /^\d+(?::\d{2})+$/.test(label));
             return {
                 pos: `${index + 1}`,
                 extraartists: trackExtraArtists,
                 artists: trackArtists,
                 title: trackTitle,
-                duration: normalizeDuration(trackDuration)
+                duration: normalizeDuration(trackDuration),
+                isBonus: isBonusTrack(rawTrackTitle)
             };
         });
         return {
@@ -1274,33 +1649,39 @@
             extraartists: albumExtraArtists,
             artists: albumArtists,
             title: albumTitle,
+            rawTitle: rawAlbumTitle,
             label: stripCopyright(copyright?.textContent ?? null),
             released: normalizeReleaseDate(getTextFromTag("[data-testid=\"PageHeaderMetadata_TertiaryBox_ReleaseDate\"]")),
             tracks: albumTracks
         };
     }
     function parsePreviousLayout() {
-        const albumCover = getTextFromTag(HEADER_SELECTOR, null, "image-src");
+        const context = document.querySelector("#main_content") ?? document;
+        const albumCover = getTextFromTag(HEADER_SELECTOR, context, "image-src");
         const albumExtraArtists = [];
-        const albumArtists = normalizeMainArtists(getTextFromTag(HEADER_SELECTOR, null, "primary-text"), albumExtraArtists);
-        const albumTitle = normalizeAlbumTitle(getTextFromTag(HEADER_SELECTOR, null, "headline"), albumExtraArtists);
-        const albumLabel = stripCopyright(getTextFromTag("#main_content .music-tertiary-text"));
-        let albumReleased = getTextFromTag(HEADER_SELECTOR, null, "tertiary-text");
+        const albumArtists = normalizeMainArtists(getTextFromTag(HEADER_SELECTOR, context, "primary-text"), albumExtraArtists);
+        const rawAlbumTitle = getTextFromTag(HEADER_SELECTOR, context, "headline");
+        const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
+        const albumLabel = stripCopyright(getManyTextFromTags(".music-tertiary-text", context).find((text) => COPYRIGHT_PATTERN.test(text)) ?? null);
+        let albumReleased = getTextFromTag(HEADER_SELECTOR, context, "tertiary-text");
         if (albumReleased) {
             const dateParts = albumReleased.split("•");
             albumReleased = normalizeReleaseDate(dateParts[dateParts.length - 1].trim());
         }
-        const tracklistContainer = document.querySelector("#main_content music-container");
-        const tracklistRows = (tracklistContainer?.shadowRoot ?? tracklistContainer)?.querySelectorAll("music-text-row") || [];
+        const tracklistContainer = context.querySelector("music-container");
+        const tracklistRows = (tracklistContainer?.shadowRoot ?? tracklistContainer)?.querySelectorAll(PREVIOUS_TRACK_SELECTOR) || [];
         const albumTracks = Array.from(tracklistRows).map((track, index) => {
             const trackPosition = `${index + 1}`;
             const trackExtraArtists = [];
+            const trackArtists = normalizeArtists(getTextFromTag(".col3 > music-link", track, "title") || albumArtists.map((artist) => artist.name), trackExtraArtists);
+            const rawTrackTitle = getTextFromTag(".col1 > music-link a", track) ?? getTextFromTag(".col1 > music-link", track);
             return {
                 pos: trackPosition,
                 extraartists: trackExtraArtists,
-                artists: normalizeArtists(getTextFromTag(".col3 > music-link", track, "title") || albumArtists.map((artist) => artist.name), trackExtraArtists),
-                title: normalizeTitle(getTextFromTag(".col1 > music-link", track), trackExtraArtists),
-                duration: normalizeDuration(getTextFromTag(".col4 > music-link", track, "title"))
+                artists: trackArtists,
+                title: normalizeTitle(rawTrackTitle, trackExtraArtists),
+                duration: normalizeDuration(getTextFromTag(".col4 > music-link", track, "title")),
+                isBonus: isBonusTrack(rawTrackTitle)
             };
         });
         return {
@@ -1309,17 +1690,52 @@
             extraartists: albumExtraArtists,
             artists: albumArtists,
             title: albumTitle,
+            rawTitle: rawAlbumTitle,
             label: albumLabel,
             released: albumReleased,
             tracks: albumTracks
         };
     }
+    function parseOldestLayout() {
+        const albumCover = getTextFromTag(".albumArtWrapper img", null, "src");
+        const albumExtraArtists = [];
+        const albumArtists = normalizeMainArtists(getTextFromTag(".artistLink"), albumExtraArtists);
+        const rawAlbumTitle = getTextFromTag(".viewTitle");
+        return {
+            thumb: albumCover,
+            cover: albumCover,
+            extraartists: albumExtraArtists,
+            artists: albumArtists,
+            title: normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists),
+            rawTitle: rawAlbumTitle,
+            label: stripCopyright(getTextFromTag(".copyrightContent")),
+            released: normalizeReleaseDate(getTextFromTag(".releaseDate")?.replace(/^Released on\s+/i, "")),
+            tracks: Array.from(document.querySelectorAll(OLDEST_TRACK_SELECTOR), (track, index) => {
+                const trackExtraArtists = [];
+                const trackArtists = normalizeArtists(getTextFromTag(".title .artist", track) ?? albumArtists.map((artist) => artist.name), trackExtraArtists);
+                const rawTrackTitle = getTextFromTag(".title", track, "title");
+                return {
+                    pos: `${index + 1}`,
+                    extraartists: trackExtraArtists,
+                    artists: trackArtists,
+                    title: normalizeTitle(rawTrackTitle, trackExtraArtists),
+                    duration: normalizeDuration(getTextFromTag(".listViewDuration", track)),
+                    isBonus: isBonusTrack(rawTrackTitle)
+                };
+            })
+        };
+    }
+    function parsePage() {
+        if (document.querySelector(OLDEST_TRACK_SELECTOR)) return parseOldestLayout();
+        return document.querySelector("music-detail-header") ? parsePreviousLayout() : parseCurrentLayout();
+    }
     var amazonmusic = {
         id: "amazonmusic",
-        test: matchUrls("https://music.amazon.*/albums/*", "https://www.amazon.*/music/player/albums/*"),
+        test: matchUrls("https://music.amazon.*/albums/*", "https://www.amazon.*/music/player/albums/*", "https://web.archive.org/web/*/*music.amazon.*/albums/*", "https://web.archive.org/web/*/*amazon.*/music/player/albums/*"),
+        hasRelease: () => !isWebarchive() || document.querySelector(`${TRACK_SELECTOR}, ${PREVIOUS_TRACK_SELECTOR}, ${OLDEST_TRACK_SELECTOR}`) !== null,
         supports: { formats: ["MP3"] },
         parse: async () => {
-            const release = document.querySelector("music-detail-header") ? parsePreviousLayout() : parseCurrentLayout();
+            const release = parsePage();
             if (!release.title || release.tracks.length === 0) throw new Error("No album found on the page. Wait until it is loaded and try again.");
             const tracks = release.tracks.map((track) => ({
                 ...track,
@@ -1332,8 +1748,104 @@
             };
         }
     };
+    var ADDRESS_PATTERN = /(?:https?:\/\/|www\.)\S+|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|info)\b(?:\/\S*)?|(?<=\s[-–—|]\s|\()[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?=[).\s]*$)/g;
+    var AFTER_NAME_PATTERN = /(?<=[^\s,&/])\s+(?:@|(?:at|for|with\s+the\s+help\s+of)\s+\S|of\s+(?:\S+\s+)*(?:audio|studios?|mastering|recordings?|sound)\b).*$/i;
+    var NAME_PART_PATTERN = /^\s+(?:At|For)\s/;
+    var OPEN_BRACKET_PATTERN = /\s*[([][^()[\]]*$/;
+    var NAME_PARTICLES = new Set([
+        "a",
+        "an",
+        "the",
+        "of",
+        "and",
+        "n",
+        "in",
+        "on",
+        "to",
+        "de",
+        "del",
+        "der",
+        "den",
+        "des",
+        "di",
+        "da",
+        "do",
+        "du",
+        "el",
+        "la",
+        "le",
+        "les",
+        "van",
+        "von",
+        "y",
+        "dj",
+        "mc"
+    ]);
+    var ORDINARY_WORD_PATTERN = /^["'(]?\p{Ll}[\p{L}'’-]*[.!?")]*$/u;
+    var PROSE_START_PATTERN = /^(?:(?:the|its|their|our|all|various|respective)\s+\p{Ll}|artists\s+\p{Ll}|\p{Ll}+\s+artists\b)/u;
+    var EXCEPTION_PATTERN = /\s+except\s.*?\sby\s+/gi;
+    var NAME_REMARK_PATTERN = /\s*\(\p{Ll}[^()]*\)/gu;
+    var MIX_TARGET_PATTERN = /\s+to\s.*$/;
+    var SENTENCE_END_PATTERN = /(?<!(?:^|[\s.])(?:\p{L}|mr|mrs|dr|st|jr|sr|prof|feat|ft|vs))\.(?:\s.*)?$/iu;
+    var MAX_CREDIT_LINE_WORDS = 8;
+    function isCreditLine(line, isDescription) {
+        return line.split(/\s+/).length <= MAX_CREDIT_LINE_WORDS && !/[^.]\.$/.test(line) || !isDescription && !/\p{Lu}/u.test(line);
+    }
+    function cutProse(names) {
+        const result = [];
+        for (const name of names) {
+            const words = name.split(/\s+/);
+            const proseStart = /^\P{L}*(?:dj|mc)\s+\S+$/iu.test(name) ? -1 : words.findIndex((word) => ORDINARY_WORD_PATTERN.test(word) && !NAME_PARTICLES.has(word));
+            if (proseStart === -1) {
+                result.push(name);
+                continue;
+            }
+            const nameWords = words.slice(0, proseStart);
+            if (nameWords.filter((word) => !NAME_PARTICLES.has(word)).length > 1) result.push(nameWords.join(" "));
+            break;
+        }
+        return result;
+    }
+    function cleanCreditNames(text, isCredit) {
+        const names = removeAliases(text.replace(ADDRESS_PATTERN, "").replace(/[([]\s*[)\]]/g, "").replace(EXCEPTION_PATTERN, ", ").replace(AFTER_NAME_PATTERN, (ending) => NAME_PART_PATTERN.test(ending) ? ending : "").replace(OPEN_BRACKET_PATTERN, "").replace(oxfordPattern, " $1 ").split(joinerPattern)).filter((_part, index) => index % 2 === 0).map((name) => name.replace(/^[\s:–—-]+|[\s:,;|–—-]+$/g, "")).filter((name) => name && !PROSE_START_PATTERN.test(name));
+        return (isCredit ? names : cutProse(names)).join(", ");
+    }
+    function addCredits(names, role, extraArtists) {
+        if (!isValidCreditPhrase(names)) return;
+        parseArtists(names).forEach(({ name }) => {
+            if (!extraArtists.some((existing) => existing.name === name && existing.role === role)) {extraArtists.push({
+                name,
+                role
+            });}
+        });
+    }
+    function extractStudioCredits(line, extraArtists, isCredit) {
+        for (const [, roles, text] of line.matchAll(TEXT_CREDIT_PATTERN)) {
+            const names = cleanCreditNames(text.replace(NAME_REMARK_PATTERN, "").replace(SENTENCE_END_PATTERN, "").replace(MIX_TARGET_PATTERN, ""), isCredit);
+            if (/\b\d{4}\b/.test(names)) continue;
+            const keywords = roles.match(TEXT_ROLE_PATTERN) ?? [];
+            Object.entries(TEXT_CREDIT_ROLES).filter(([, pattern]) => keywords.some((keyword) => pattern.test(keyword))).forEach(([role]) => addCredits(names, role, extraArtists));
+        }
+    }
+    function extractTextCredits(line, extraArtists, isDescription = false) {
+        const text = line.trim();
+        const isCredit = isCreditLine(text, isDescription);
+        const lineStart = text.match(TRACK_CREDIT_PATTERN)?.[1];
+        const isTrackCredit = Boolean(lineStart && !/^credits$/i.test(lineStart) && lineStart.search(TEXT_ROLE_PATTERN) === -1);
+        for (const credit of text.split(TEXT_CREDIT_SEPARATOR_PATTERN)) {
+            extractExtraArtists(credit, extraArtists, [], (names) => cleanCreditNames(names, isCredit));
+            if (!isTrackCredit) extractStudioCredits(credit, extraArtists, isCredit);
+        }
+    }
     var RELEASE_DATE_PATTERN = /\brelease[sd]\s+((?:[a-z]+\s+\d{1,2},|\d{1,2}\s+[a-z]+)\s+\d{4})/i;
+    var TITLE_SELECTOR = "#name-section .trackTitle, #trackInfoInner dl .trackTitle";
     var ARCHIVED_HOME_PATTERN = /^https:\/\/web\.archive\.org\/web\/[^/]+\/(?:https?:\/\/)?[^/?#]+\.bandcamp\.com(?::\d+)?\/?(?:[?#].*)?$/i;
+    var FUSED_NUMBER = "(?!VOL|PART|PT|DISC)[A-Z]{2,10}(?!-?(?:19|20)\\d{2}\\b)-?(?:0\\d{1,4}|[1-9]\\d{2,4})[A-Z]{0,3}";
+    var CATALOG_NUMBER = `${FUSED_NUMBER}|(?!(?:VOL|VOLUME|PART|PT|DISC|CD|LP|EP|MIX|TRACK|EPISODE|CHAPTER)\\b)[A-Z]{2,10} 0\\d{1,4}[A-Z]{0,3}`;
+    var NUMBER_TITLE_PATTERN = new RegExp(`^${FUSED_NUMBER}$`);
+    var LEADING_NUMBER_PATTERN = new RegExp(`^(?:[[(](${CATALOG_NUMBER})[)\\]]\\s*(?:[-:|]\\s*)?|(${CATALOG_NUMBER})(?:\\s+[-|/]+|:)\\s+)(?=\\S)`);
+    var TRAILING_NUMBER_PATTERN = new RegExp(`(?<=\\S)(?:\\s*[[(](${CATALOG_NUMBER})[)\\]]|\\s+[-|/]+\\s+(${CATALOG_NUMBER}))$`);
+    var TITLE_ARTIST_PATTERN = /^(\S(?:.*?\S)??)(?:\s+[-|]|:)\s+(?=\S)/;
     var isReleaseUrl = matchUrls("https://*.bandcamp.com/album/*", "https://*.bandcamp.com/track/*", "https://web.archive.org/web/*/*.bandcamp.com*/album/*", "https://web.archive.org/web/*/*.bandcamp.com*/track/*");
     function buildPrefixRegex(prefixes) {
         const escaped = prefixes.map((prefix) => escapeRegExp(prefix).replace(/\s+/g, "\\s+"));
@@ -1386,6 +1898,37 @@
             if (suspectedCat) labelNumber = suspectedCat;
         }
         return labelNumber;
+    }
+    function extractLabelLineNumber(items, label) {
+        const match = items.find((item) => item.toLowerCase().includes(label.toLowerCase()) && TRAILING_NUMBER_PATTERN.test(item))?.match(TRAILING_NUMBER_PATTERN);
+        return match?.[1] || match?.[2] || null;
+    }
+    function removeTitleArtist(title, artist) {
+        const match = title.match(TITLE_ARTIST_PATTERN);
+        if (!match) return title;
+        const isPageArtist = match[1].toLowerCase() === artist?.toLowerCase();
+        const isVarious = VARIOUS_ARTISTS.some((pattern) => match[1].search(pattern) !== -1);
+        return isPageArtist || isVarious ? title.slice(match[0].length) : title;
+    }
+    function splitReleaseTitle(rawTitle, artist) {
+        const title = removeTitleArtist(rawTitle ?? "", artist);
+        if (NUMBER_TITLE_PATTERN.test(title)) {return {
+            title,
+            number: title
+        };}
+        const match = title.match(LEADING_NUMBER_PATTERN) || title.match(TRAILING_NUMBER_PATTERN);
+        if (!match) {return {
+            title,
+            number: null
+        };}
+        return {
+            title: removeTitleArtist(title.replace(match[0], ""), artist),
+            number: match[1] || match[2]
+        };
+    }
+    function extractLinkedLabel() {
+        const [linkText] = getManyTextFromTags(".back-to-label-link .back-link-text", null, true);
+        return getTextFromTag(".back-to-label-link .back-to-label-name") || cleanString(linkText?.split("\n").slice(1).join(" "));
     }
     function extractLabelName(items) {
         const labelRegex = buildPrefixRegex([
@@ -1442,7 +1985,7 @@
     var bandcamp = {
         id: "bandcamp",
         test: (url) => isReleaseUrl(url) || ARCHIVED_HOME_PATTERN.test(url),
-        hasRelease: () => document.querySelector("#name-section .trackTitle, #track_table .track_row_view") !== null,
+        hasRelease: () => document.querySelector(`${TITLE_SELECTOR}, #track_table .track_row_view`) !== null,
         supports: { formats: [
             "WAV",
             "FLAC",
@@ -1455,47 +1998,51 @@
             const albumExtraArtists = [];
             const about = getManyTextFromTags(".tralbum-about", null, true);
             const credits = getManyTextFromTags(".tralbum-credits", null, true);
-            [...about.flatMap((credit) => credit.split(/\r?\n/)), ...credits.flatMap((credit) => credit.split(/\r?\n/))].forEach((line) => {
-                const trimmedLine = line.trim();
-                if (trimmedLine) normalizeTitle(trimmedLine, albumExtraArtists);
-            });
-            const albumArtists = normalizeMainArtists(isWebarchive() ? getTextFromTag("[itemtype*=\"MusicGroup\"] meta[itemprop=\"name\"]", null, "content") || getTextFromTag("#name-section [itemprop=\"byArtist\"]") || getTextFromTag("#name-section h3 > span:last-of-type") : getTextFromTag("#name-section [itemprop=\"byArtist\"]") || getTextFromTag("#name-section h3 > span:last-of-type") || getTextFromTag("#band-name-location .title"), albumExtraArtists);
-            const rawTitle = getTextFromTag("#name-section .trackTitle");
-            const albumTitle = normalizeAlbumTitle(rawTitle, albumExtraArtists);
+            const rawArtist = isWebarchive() ? getTextFromTag("[itemtype*=\"MusicGroup\"] meta[itemprop=\"name\"]", null, "content") || getTextFromTag("#name-section [itemprop=\"byArtist\"]") || getTextFromTag("#name-section h3 > span:last-of-type") || getTextFromTag("#trackInfoInner dl h3 > a:last-of-type") : getTextFromTag("#name-section [itemprop=\"byArtist\"]") || getTextFromTag("#name-section h3 > span:last-of-type") || getTextFromTag("#band-name-location .title");
+            const albumArtists = normalizeMainArtists(rawArtist, albumExtraArtists);
+            about.flatMap((text) => text.split(/\r?\n/)).forEach((line) => extractTextCredits(line, albumExtraArtists, true));
+            credits.flatMap((text) => text.split(/\r?\n/)).forEach((line) => extractTextCredits(line, albumExtraArtists));
+            const { title: rawTitle, number: titleNumber } = splitReleaseTitle(getTextFromTag(TITLE_SELECTOR), rawArtist);
+            const isNumberTitle = rawTitle === titleNumber;
+            const albumTitle = isNumberTitle ? rawTitle : normalizeAlbumTitle(rawTitle, albumExtraArtists);
             let albumTracks = Array.from(document.querySelectorAll("#track_table .track_row_view")).map((track, index) => {
                 const trackPosition = `${index + 1}`;
                 const trackExtraArtists = [];
-                const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(getTextFromTag(".title > span, .title > a", track), albumArtists, trackExtraArtists);
+                const { artists: trackArtists, title: trackTitle, bpm: trackBpm, isBonus } = splitArtistTitle(getTextFromTag(".title > span, .title > a", track), albumArtists, trackExtraArtists);
                 return {
                     pos: trackPosition,
                     extraartists: trackExtraArtists,
                     artists: trackArtists,
                     title: trackTitle,
                     duration: normalizeDuration(getTextFromTag(".time", track)),
-                    bpm: trackBpm
+                    bpm: trackBpm,
+                    isBonus
                 };
             });
             if (albumTracks.length === 0 && rawTitle) {
                 const trackExtraArtists = [];
-                const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists);
+                const { artists: trackArtists, title: trackTitle, bpm: trackBpm, isBonus } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists);
+                const trackDuration = extractSingleTrackDuration();
                 albumTracks = [{
                     pos: "1",
                     extraartists: trackExtraArtists,
                     artists: trackArtists,
-                    title: trackTitle,
-                    duration: extractSingleTrackDuration(),
-                    bpm: trackBpm
+                    title: isNumberTitle ? albumTitle : trackTitle,
+                    duration: trackDuration,
+                    bpm: trackBpm,
+                    isBonus
                 }];
             }
             const location = document.querySelector("#band-name-location");
-            let albumLabel = location ? getTextFromTag(".title", location) : null;
+            const accountName = location ? getTextFromTag(".title", location) : null;
+            let albumLabel = (accountName !== null && LABEL_NAME_PATTERN.test(accountName) && accountName.toLowerCase() !== rawArtist?.toLowerCase() ? null : extractLinkedLabel()) || accountName;
             const aboutItems = about.flatMap((credit) => credit.split(/\r?\n/).map((line) => cleanString(line)).filter(Boolean));
             const creditItems = credits.flatMap((credit) => credit.split(/\r?\n/).map((line) => cleanString(line)).filter(Boolean));
             const combinedItems = [...aboutItems, ...creditItems];
-            const labelNumber = extractCatalogNumber(combinedItems);
             if (!albumLabel) albumLabel = extractLabelName(combinedItems);
             if (!albumLabel) albumLabel = getTextFromTag("[itemprop=\"publisher\"]");
-            const releaseText = isWebarchive() ? getTextFromTag(".tralbum-credits") || getTextFromTag(".tralbumData") : getTextFromTag(".tralbum-credits");
+            const labelNumber = titleNumber || extractCatalogNumber(combinedItems) || (albumLabel ? extractLabelLineNumber(combinedItems, albumLabel) : null);
+            const releaseText = isWebarchive() ? getTextFromTag(".tralbum-credits") || getManyTextFromTags(".tralbumData").find((text) => RELEASE_DATE_PATTERN.test(text)) || getTextFromTag(".tralbumData") : getTextFromTag(".tralbum-credits");
             let albumReleased = normalizeReleaseDate(releaseText?.match(RELEASE_DATE_PATTERN)?.[1] ?? releaseText);
             if (albumReleased) {
                 const dateParts = albumReleased.split("-");
@@ -1507,8 +2054,9 @@
                 thumb: smallCover,
                 cover: albumCover,
                 extraartists: albumExtraArtists,
-                artists: albumArtists,
+                artists: replaceCompilationArtist(albumArtists, albumTracks),
                 title: albumTitle,
+                rawTitle,
                 label: albumLabel,
                 number: labelNumber,
                 released: albumReleased,
@@ -1517,8 +2065,90 @@
             };
         }
     };
+    var NEXT_DATA_SELECTOR = "script#__NEXT_DATA__";
+    var BUCKET_TRACK_SELECTOR = ".interior-release-tracks .bucket-item.track";
+    var GRID_TRACK_SELECTOR = ".track-grid-release [data-json]";
+    function hasArchivedTracks() {
+        return document.querySelector(`${BUCKET_TRACK_SELECTOR}, ${GRID_TRACK_SELECTOR}`) !== null || Boolean(document.querySelector(NEXT_DATA_SELECTOR)?.textContent.includes("\"mix_name\""));
+    }
+    function readArtists(selector, parent = null) {
+        return Array.from(new Set(getManyTextFromTags(selector, parent)), (name) => ({ name }));
+    }
+    function readDetails(row, name, value) {
+        const lines = Array.from(document.querySelectorAll(row), (line) => ({
+            name: getTextFromTag(name, line) ?? "",
+            value: getTextFromTag(value, line) ?? ""
+        }));
+        const find = (start) => lines.find((line) => line.name.startsWith(start))?.value ?? "";
+        return {
+            label: { name: find("Label") },
+            catalog_number: find("Catalog"),
+            publish_date: find("Release Date")
+        };
+    }
+    function parseNextData(json) {
+        const { release, dehydratedState } = JSON.parse(json).props.pageProps;
+        const tracksPage = dehydratedState?.queries.find(({ queryKey }) => queryKey[0] === "tracks")?.state.data;
+        if (!release || !tracksPage) return null;
+        if (tracksPage.next) throw new Error(`The archived page holds only the first ${tracksPage.results.length} tracks of this release.`);
+        return {
+            ...release,
+            tracks: tracksPage.results
+        };
+    }
+    function parseBucketLayout() {
+        return {
+            ...readDetails(".interior-release-chart-content-item", ".category", ".value"),
+            name: getTextFromTag(".interior-release-chart-content h1") ?? "",
+            artists: readArtists(".interior-release-chart-content-list a[data-artist]"),
+            image: { uri: getTextFromTag(".interior-release-chart-artwork", null, "src") ?? "" },
+            tracks: Array.from(document.querySelectorAll(BUCKET_TRACK_SELECTOR), (row) => ({
+                name: getTextFromTag(".buk-track-primary-title", row) ?? "",
+                mix_name: getTextFromTag(".buk-track-remixed", row) ?? "",
+                artists: readArtists(".buk-track-artists a", row),
+                remixers: readArtists(".buk-track-remixers a", row),
+                length: getTextFromTag(".buk-track-length", row) ?? "",
+                bpm: Number(getTextFromTag(".buk-track-bpm", row))
+            }))
+        };
+    }
+    function parseGridLayout() {
+        return {
+            ...readDetails(".meta-data tr", ".meta-data-label", ".meta-data-value"),
+            name: getTextFromTag(".release-detail h2") ?? "",
+            artists: readArtists(".release-detail h2 + div a"),
+            image: { uri: getTextFromTag(".release-detail .tile-image", null, "src") ?? "" },
+            tracks: Array.from(document.querySelectorAll(GRID_TRACK_SELECTOR), (element) => {
+                const { name, mixName, length, bpm, artists } = JSON.parse(element.getAttribute("data-json") ?? "");
+                const isRemixer = ({ type }) => type.toLowerCase() === "remixer";
+                return {
+                    name,
+                    mix_name: mixName,
+                    artists: artists.filter((artist) => !isRemixer(artist)),
+                    remixers: artists.filter(isRemixer),
+                    length,
+                    bpm
+                };
+            })
+        };
+    }
+    function getArchivedData() {
+        const json = document.querySelector(NEXT_DATA_SELECTOR)?.textContent;
+        let data = null;
+        if (json) data = parseNextData(json);
+        else if (document.querySelector(BUCKET_TRACK_SELECTOR)) data = parseBucketLayout();
+        else if (document.querySelector(GRID_TRACK_SELECTOR)) data = parseGridLayout();
+        if (!data) throw new Error("The archived page holds no tracks of a release.");
+        if (data.artists.length === 0) {
+            const names = new Set(data.tracks.flatMap((track) => track.artists.map((artist) => artist.name)));
+            data.artists = Array.from(names, (name) => ({ name }));
+        }
+        return data;
+    }
     var RELEASE_URL_PATTERN = /^https:\/\/(?:[^/]+\.)?beatport\.com(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]+\/(\d+)\/?(?:[?#].*)?$/i;
+    var ARCHIVED_RELEASE_URL_PATTERN = /^https:\/\/web\.archive\.org\/web\/[^/]+\/(?:https?:\/\/)?(?:[^/]+\.)?beatport\.com(?::\d+)?(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]*\/\d+\/?(?:[?#].*)?$/i;
     var RELEASES_API_URL = "https://api.beatport.com/v4/catalog/releases";
+    var BARCODE_PATTERN$1 = /^\d{12,13}$/;
     var THUMB_SIZE = "350";
     async function getData$1() {
         const releaseId = unsafeWindow.location.href.match(RELEASE_URL_PATTERN)?.[1];
@@ -1555,7 +2185,7 @@
     }
     function toCredits(artists, extraArtists) {
         return artists.map((artist) => ({
-            name: capitalizeString(extractExtraArtists(cleanString(artist.name) ?? "", extraArtists)),
+            name: capitalizeName(extractExtraArtists(cleanString(artist.name) ?? "", extraArtists)),
             join: ","
         })).filter((artist) => artist.name);
     }
@@ -1565,7 +2195,8 @@
     }
     var beatport = {
         id: "beatport",
-        test: (url) => RELEASE_URL_PATTERN.test(url),
+        test: (url) => RELEASE_URL_PATTERN.test(url) || ARCHIVED_RELEASE_URL_PATTERN.test(url),
+        hasRelease: () => !isWebarchive() || hasArchivedTracks(),
         supports: { formats: [
             "WAV",
             "FLAC",
@@ -1573,19 +2204,21 @@
             "MP3"
         ] },
         parse: async () => {
-            const data = await getData$1();
-            const smallCover = data.image.dynamic_uri?.replace("{w}", THUMB_SIZE).replace("{h}", THUMB_SIZE) ?? null;
+            const data = isWebarchive() ? getArchivedData() : await getData$1();
             const albumCover = data.image.uri;
+            const smallCover = data.image.dynamic_uri?.replace("{w}", THUMB_SIZE).replace("{h}", THUMB_SIZE) ?? (albumCover || null);
             const albumExtraArtists = [];
-            const albumTitle = normalizeAlbumTitle(data.name, albumExtraArtists);
+            const rawAlbumTitle = data.name;
+            const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
             const albumLabel = data.label.name;
-            const labelNumber = data.catalog_number;
+            const labelNumber = BARCODE_PATTERN$1.test(data.catalog_number) ? null : data.catalog_number;
             const albumReleased = data.publish_date;
             const albumTracks = data.tracks.map((track, index) => {
                 const trackPosition = `${index + 1}`;
                 let trackExtraArtists = [];
                 let trackArtists = toCredits(track.artists, trackExtraArtists);
-                const trackTitle = normalizeTitle(track.mix_name !== "" ? `${track.name} (${track.mix_name})` : track.name, trackExtraArtists);
+                const rawTrackTitle = track.mix_name !== "" ? `${track.name} (${track.mix_name})` : track.name;
+                const trackTitle = normalizeTitle(rawTrackTitle, trackExtraArtists);
                 const remixers = toCredits(track.remixers ?? [], trackExtraArtists);
                 if (remixers.length > 0 && !/^original\b/i.test(track.mix_name)) {
                     trackExtraArtists = trackExtraArtists.filter((credit) => credit.role !== "Remix");
@@ -1607,7 +2240,8 @@
                     artists: trackArtists,
                     title: trackTitle,
                     duration: trackDuration,
-                    bpm: trackBpm
+                    bpm: trackBpm,
+                    isBonus: isBonusTrack(rawTrackTitle)
                 };
             });
             const releaseArtists = removeReleaseGuests(toCredits(data.artists, albumExtraArtists), albumTracks);
@@ -1618,6 +2252,7 @@
                 extraartists: albumExtraArtists,
                 artists: mainArtists[0]?.name === "Various" ? mainArtists : releaseArtists,
                 title: albumTitle,
+                rawTitle: rawAlbumTitle,
                 label: albumLabel,
                 released: albumReleased,
                 number: labelNumber,
@@ -1626,10 +2261,50 @@
         }
     };
     var DETAILS_SELECTOR = ".product-page .product-details";
+    var BARCODE_PATTERN = /^\d{12,13}$/;
+    var OLD_DETAILS_SELECTOR = "#itemDetail";
+    function getCovers(pageCover) {
+        const sizePattern = /^(https:\/\/[^/]+\/r\/)[a-z](?=\/)/;
+        return {
+            thumb: pageCover?.replace(sizePattern, "$1s") ?? null,
+            cover: pageCover?.replace(sizePattern, "$1b") ?? null
+        };
+    }
+    function parseOldLayout$1() {
+        const details = document.querySelector(`${OLD_DETAILS_SELECTOR} .sectionRight`);
+        const albumExtraArtists = [];
+        const albumArtists = normalizeMainArtists(getManyTextFromTags("h2 a", details), albumExtraArtists);
+        const rawAlbumTitle = getTextFromTag("li:nth-child(2)", details);
+        const [number, released] = (getTextFromTag(".catNum", details) ?? "").split(" / ");
+        const tracks = Array.from(document.querySelectorAll("#trackList tbody tr")).map((row, index) => {
+            const extraArtists = [];
+            const rawTitle = getTextFromTag(".trackTitle", row);
+            const artistNames = getManyTextFromTags(".trackArtist a", row);
+            return {
+                pos: `${index + 1}`,
+                extraartists: extraArtists,
+                artists: artistNames.length > 0 ? normalizeArtists(artistNames, extraArtists) : albumArtists,
+                title: normalizeTitle(rawTitle, extraArtists),
+                duration: normalizeDuration(getTextFromTag(".trackTime", row)),
+                isBonus: isBonusTrack(rawTitle)
+            };
+        });
+        return {
+            ...getCovers(getTextFromTag(`${OLD_DETAILS_SELECTOR} .action img`, null, "src")?.replace(/^\/\//, "https://") ?? null),
+            extraartists: albumExtraArtists,
+            artists: albumArtists,
+            title: normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists),
+            rawTitle: rawAlbumTitle,
+            label: getTextFromTag("li:nth-child(3)", details),
+            released: normalizeReleaseDate(released),
+            number: number || null,
+            tracks
+        };
+    }
     var bleep = {
         id: "bleep",
         test: matchUrls("https://bleep.com/release/*", "https://web.archive.org/web/*/bleep.com*/release/*"),
-        hasRelease: () => document.querySelector(DETAILS_SELECTOR) !== null,
+        hasRelease: () => document.querySelector(`${DETAILS_SELECTOR}, ${OLD_DETAILS_SELECTOR}`) !== null,
         supports: {
             formats: [
                 "WAV",
@@ -1639,17 +2314,17 @@
             formats24Bit: ["WAV"]
         },
         parse: async () => {
+            if (document.querySelector(OLD_DETAILS_SELECTOR)) return parseOldLayout$1();
             const albumMainArtistsRaw = getManyTextFromTags(`${DETAILS_SELECTOR} .main-artists a`);
             const albumMainArtistsSource = albumMainArtistsRaw.length > 0 ? albumMainArtistsRaw : getTextFromTag(`${DETAILS_SELECTOR} .artist a`);
-            const pageCover = getTextFromTag(".product-page .main-product-image img", null, "src");
-            const sizePattern = /^(https:\/\/[^/]+\/r\/)[a-z](?=\/)/;
-            const smallCover = pageCover?.replace(sizePattern, "$1s") ?? null;
-            const albumCover = pageCover?.replace(sizePattern, "$1b") ?? null;
+            const covers = getCovers(getTextFromTag(".product-page .main-product-image img", null, "src"));
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(albumMainArtistsSource, albumExtraArtists);
-            const albumTitle = normalizeAlbumTitle(getTextFromTag(`${DETAILS_SELECTOR} .release-title`), albumExtraArtists);
+            const rawAlbumTitle = getTextFromTag(`${DETAILS_SELECTOR} .release-title`);
+            const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
             const albumLabel = getTextFromTag(`${DETAILS_SELECTOR} .label`);
-            const labelNumber = getTextFromTag(`${DETAILS_SELECTOR} .catalogue-number`);
+            const catalogueNumber = getTextFromTag(`${DETAILS_SELECTOR} .catalogue-number`);
+            const labelNumber = catalogueNumber && BARCODE_PATTERN.test(catalogueNumber) ? null : catalogueNumber;
             const albumReleased = normalizeReleaseDate(getTextFromTag(`${DETAILS_SELECTOR} .product-release-date`));
             const albumTracks = Array.from(document.querySelectorAll(".track-list > li")).map((track, index) => {
                 const featuredArtistAnchors = new Set(track.querySelectorAll(".track-featured-artists a"));
@@ -1660,7 +2335,8 @@
                 const trackPosition = `${index + 1}`;
                 const trackExtraArtists = [];
                 const trackArtists = trackMainArtists.length > 0 ? normalizeArtists(trackMainArtists, trackExtraArtists) : albumArtists;
-                const trackTitle = normalizeTitle(getTextFromTag(".track-name [itemprop=\"name\"]", track), trackExtraArtists);
+                const rawTrackTitle = getTextFromTag(".track-name [itemprop=\"name\"], .track-name [itemprop=\"\"]", track);
+                const trackTitle = normalizeTitle(rawTrackTitle, trackExtraArtists);
                 const trackDuration = normalizeDuration(getTextFromTag(".track-duration", track));
                 if (trackFeaturedArtists.length > 0) {normalizeArtists(trackFeaturedArtists).forEach((artist) => {
                     if (!trackExtraArtists.some((extraArtist) => extraArtist.name === artist.name && extraArtist.role === "Featuring")) {trackExtraArtists.push({
@@ -1673,7 +2349,8 @@
                     extraartists: trackExtraArtists,
                     artists: trackArtists,
                     title: trackTitle,
-                    duration: trackDuration
+                    duration: trackDuration,
+                    isBonus: isBonusTrack(rawTrackTitle)
                 };
             });
             const featuredArtists = getManyTextFromTags(`${DETAILS_SELECTOR} .featured-artists a`);
@@ -1684,11 +2361,11 @@
                 });}
             });}
             return {
-                thumb: smallCover,
-                cover: albumCover,
+                ...covers,
                 extraartists: albumExtraArtists,
                 artists: albumArtists,
                 title: albumTitle,
+                rawTitle: rawAlbumTitle,
                 label: albumLabel,
                 released: albumReleased,
                 is24Bit: getManyTextFromTags(".digital-description").some(is24BitText),
@@ -1699,7 +2376,7 @@
     };
     function findCover() {
         for (const script of document.querySelectorAll("script[type=\"application/ld+json\"]")) {try {
-            const variants = (JSON.parse(script.textContent ?? "")["@graph"] ?? []).find(({ url }) => url && new URL(url).pathname === unsafeWindow.location.pathname)?.hasVariant ?? [];
+            const variants = (JSON.parse(script.textContent ?? "")["@graph"] ?? []).find(({ url }) => url && unsafeWindow.location.pathname.endsWith(new URL(url).pathname))?.hasVariant ?? [];
             const variant = variants.find(({ category }) => category === "Digital music download") ?? variants[0];
             if (variant?.image) return variant.image;
         } catch {}}
@@ -1712,7 +2389,7 @@
     }
     var boomkat = {
         id: "boomkat",
-        test: matchUrls("https://boomkat.com/artists/*/releases/*/*"),
+        test: matchUrls("https://boomkat.com/artists/*/releases/*/*", "https://web.archive.org/web/*/*boomkat.com*/artists/*/releases/*/*"),
         hasRelease: () => document.querySelector(".tracklisting-container li") !== null,
         supports: { formats: [
             "WAV",
@@ -1733,10 +2410,15 @@
             const albumCover = findCover() ?? getTextFromTag("#release_gallery_image_0 img", null, "src");
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(getTextFromTag("[data-role=\"release-header-grid\"] h1"), albumExtraArtists);
-            const albumTitle = normalizeAlbumTitle(getTextFromTag("[data-role=\"release-header-grid\"] [data-role=\"title\"]"), albumExtraArtists);
-            const labelBlock = Array.from(document.querySelectorAll("[data-role=\"release-details\"] > span")).find((block) => /^label:/i.test(cleanString(block.textContent) ?? ""));
+            const rawAlbumTitle = getTextFromTag("[data-role=\"release-header-grid\"] [data-role=\"title\"]");
+            const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
+            const detailBlocks = Array.from(document.querySelectorAll("[data-role=\"release-details\"] > span"));
+            const labelBlock = detailBlocks.find((block) => /^label:/i.test(cleanString(block.textContent) ?? ""));
             const albumLabel = labelBlock ? getTextFromTag("a", labelBlock) : null;
-            const [labelNumber, releaseDate] = (variantDetails ?? "").split(/\|?\s*release date:/i);
+            const datePattern = /release date:/i;
+            const [labelNumber, variantDate] = (variantDetails ?? "").split(datePattern);
+            const headerDate = variantDetails ? detailBlocks.find((block) => datePattern.test(block.textContent))?.textContent.split(datePattern)[1] : null;
+            const releaseDate = variantDate ?? headerDate;
             const albumTracks = Array.from(tracklist.querySelectorAll("li")).map((track, index) => {
                 const trackExtraArtists = [];
                 const titleRow = track.querySelector("span.tabular-nums")?.parentElement ?? track;
@@ -1744,14 +2426,16 @@
                 const plainText = cleanString(getVisibleText(titleRow));
                 const trackArtistsRaw = linkedTitle && plainText?.replace(/^[-–—]\s*/, "");
                 const trackArtists = trackArtistsRaw ? normalizeArtists(trackArtistsRaw, trackExtraArtists) : albumArtists;
-                const trackTitle = normalizeTitle(linkedTitle || plainText, trackExtraArtists);
+                const rawTrackTitle = linkedTitle || plainText;
+                const trackTitle = normalizeTitle(rawTrackTitle, trackExtraArtists);
                 const trackDuration = normalizeDuration(getTextFromTag("div.tabular-nums", track));
                 return {
                     pos: `${index + 1}`,
                     extraartists: trackExtraArtists,
                     artists: trackArtists,
                     title: trackTitle,
-                    duration: trackDuration
+                    duration: trackDuration,
+                    isBonus: isBonusTrack(rawTrackTitle)
                 };
             });
             return {
@@ -1760,17 +2444,54 @@
                 extraartists: albumExtraArtists,
                 artists: albumArtists,
                 title: albumTitle,
+                rawTitle: rawAlbumTitle,
                 label: albumLabel,
-                number: cleanString(labelNumber),
+                number: cleanString(labelNumber.replace(/\|\s*$/, "")),
                 released: normalizeReleaseDate(cleanString(releaseDate)),
                 is24Bit: is24BitText(lossless?.textContent ?? null),
                 tracks: albumTracks
             };
         }
     };
+    var OLD_TRACK_SELECTOR = "#track-table tr[id^=\"track_\"]";
+    function parseOldLayout() {
+        const details = new Map(Array.from(document.querySelectorAll(".album-main-details li"), (line) => [getTextFromTag(".label", line), line]));
+        const albumExtraArtists = [];
+        const readLinks = (name) => {
+            const line = details.get(name);
+            return line ? getManyTextFromTags("a", line) : [];
+        };
+        const albumArtists = normalizeMainArtists(readLinks("Artist:"), albumExtraArtists);
+        const rawTitle = getTextFromTag(".product-name h1");
+        const cover = getTextFromTag(".product-image img", null, "src");
+        return {
+            thumb: cover,
+            cover,
+            extraartists: albumExtraArtists,
+            artists: albumArtists,
+            title: normalizeAlbumTitle(rawTitle, albumExtraArtists),
+            rawTitle,
+            label: readLinks("Label:")[0] ?? null,
+            released: normalizeReleaseDate(details.get("Release Date:")?.textContent),
+            is24Bit: is24BitText(getTextFromTag(".product-available-format")),
+            tracks: Array.from(document.querySelectorAll(OLD_TRACK_SELECTOR), (row, index) => {
+                const extraArtists = [];
+                const rawTrackTitle = getTextFromTag(".track-name", row);
+                return {
+                    pos: `${index + 1}`,
+                    extraartists: extraArtists,
+                    artists: albumArtists,
+                    title: normalizeTitle(rawTrackTitle, extraArtists),
+                    duration: normalizeDuration(getTextFromTag(".track-name + td", row)),
+                    isBonus: isBonusTrack(rawTrackTitle)
+                };
+            })
+        };
+    }
     var hdtracks = {
         id: "hdtracks",
-        test: matchUrls("https://*.hdtracks.com/*#/album/*"),
+        test: matchUrls("https://*.hdtracks.com/*#/album/*", "https://web.archive.org/web/*/*hdtracks.com*/*"),
+        hasRelease: () => !isWebarchive() || document.querySelector(OLD_TRACK_SELECTOR) !== null,
         supports: {
             formats: [
                 "WAV",
@@ -1787,23 +2508,28 @@
             ]
         },
         parse: async () => {
+            if (document.querySelector(OLD_TRACK_SELECTOR)) return parseOldLayout();
             const context = document.querySelector(".list-page.page-current:not(.page-swipeback-active)") || document.querySelector(".list-page.page-current");
             const albumCover = getTextFromTag(".list-info .list-cover", context, "style")?.match(/background-image:\s*url\("?(.*?)"?\)/)?.[1] ?? null;
             const albumExtraArtists = [];
             const albumArtists = normalizeMainArtists(getTextFromTag(".list-info .list-artist", context), albumExtraArtists);
             const rawTitle = getTextFromTag(".list-info .list-title h2", context);
             const albumTitle = normalizeAlbumTitle(rawTitle, albumExtraArtists);
-            const albumLabel = getTextFromTag(".list-info .list-artist + p", context);
+            const labelLine = getTextFromTag(".list-info .list-artist + p", context);
+            const albumLabel = labelLine && /^[P℗]\s?\d{4}$/.test(labelLine) ? null : labelLine;
             const albumReleased = normalizeReleaseDate(getTextFromTag(".list-content .list-footer p:first-child", context));
             const albumTracks = Array.from((context || document).querySelectorAll(".tracks-table .list:not(.tracks-table-header) > ul > li")).map((track, index) => {
                 const trackPosition = `${index + 1}`;
                 const trackExtraArtists = [];
+                const trackArtists = normalizeArtists(getTextFromTag(".item-cell.artist", track, "", true), trackExtraArtists);
+                const rawTrackTitle = getTextFromTag(".item-cell.title", track, "", true);
                 return {
                     pos: trackPosition,
                     extraartists: trackExtraArtists,
-                    artists: normalizeArtists(getTextFromTag(".item-cell.artist", track, "", true), trackExtraArtists),
-                    title: normalizeTitle(getTextFromTag(".item-cell.title", track, "", true), trackExtraArtists),
-                    duration: normalizeDuration(getTextFromTag(".item-cell.duration .duration-container", track))
+                    artists: trackArtists,
+                    title: normalizeTitle(rawTrackTitle, trackExtraArtists),
+                    duration: normalizeDuration(getTextFromTag(".item-cell.duration .duration-container", track)),
+                    isBonus: isBonusTrack(rawTrackTitle)
                 };
             });
             if (!rawTitle || albumTracks.length === 0) throw new Error("No album found on the page. Wait until it is loaded and try again.");
@@ -1813,6 +2539,7 @@
                 extraartists: albumExtraArtists,
                 artists: albumArtists,
                 title: albumTitle,
+                rawTitle,
                 label: albumLabel,
                 released: albumReleased,
                 is24Bit: is24BitText(getTextFromTag(".list-info .quality", context)),
@@ -1820,7 +2547,8 @@
             };
         }
     };
-    var TRACK_TITLE_SELECTOR = "[id^=\"title-\"][itemprop=\"name\"]";
+    var OLD_TRACK_TITLE_SELECTOR = ".product_tracklist_heading_records_title";
+    var TRACK_TITLE_SELECTOR = `[id^="title-"][itemprop="name"], ${OLD_TRACK_TITLE_SELECTOR}`;
     function getCatalogNumber(release) {
         return cleanString(Array.from(release?.querySelectorAll("strong") ?? []).find((element) => element.textContent.trim() === "Cat:")?.nextSibling?.textContent) || getTextFromTag("#product_info_cat_no", release);
     }
@@ -1836,20 +2564,24 @@
         ] },
         parse: async () => {
             const release = document.querySelector("[itemtype$=\"schema.org/MusicAlbum\"]");
-            const smallCover = getTextFromTag("img[itemprop=\"image\"]", release, "src");
+            const smallCover = getTextFromTag("img[itemprop=\"image\"], #product_image_front img", release, "src");
             const albumCover = getTextFromTag("img[data-src-full]", release, "data-src-full") || smallCover;
             const albumExtraArtists = [];
-            const albumArtists = normalizeMainArtists(getTextFromTag(".product-artist, #product_heading_artist", release), albumExtraArtists);
-            const albumTitle = normalizeAlbumTitle(getTextFromTag(".product-title a, #product_heading_title a", release), albumExtraArtists);
+            const artistLine = getTextFromTag(".product-artist, #product_heading_artist", release);
+            const artistLinks = getManyTextFromTags(".product-artist a, #product_heading_artist a", release);
+            const albumArtists = normalizeMainArtists(artistLinks.join("/") === artistLine ? artistLinks : artistLine, albumExtraArtists);
+            const rawAlbumTitle = getTextFromTag(".product-title a, #product_heading_title a", release);
+            const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
             const albumLabel = getTextFromTag(".product-label, #product_heading_label", release);
-            const albumReleased = normalizeReleaseDate(getTextFromTag("[itemprop=\"datePublished\"]", release));
-            const isCompilation = albumArtists[0]?.name === VARIOUS_ARTIST_NAME;
-            const albumTracks = Array.from(document.querySelectorAll(TRACK_TITLE_SELECTOR)).map((element, index) => {
-                const row = element.closest(".product-tracklist-track, tr");
+            const albumReleased = normalizeReleaseDate(getTextFromTag("[itemprop=\"datePublished\"], #product_info_released_on", release));
+            const titleElements = Array.from(document.querySelectorAll(TRACK_TITLE_SELECTOR));
+            const isCompilation = albumArtists[0]?.name === "Various" || titleElements.length > 1 && titleElements.every((element) => element.matches(OLD_TRACK_TITLE_SELECTOR) && / - /.test(element.textContent));
+            const albumTracks = titleElements.map((element, index) => {
+                const row = element.closest(".product-tracklist-track, .product_tracklist_records, tr");
                 const rawTitle = cleanString(element.textContent) || "";
                 const rawArtist = getTextFromTag("meta[itemprop=\"byArtist\"]", row, "content");
                 const artistPrefix = `${rawArtist} - `;
-                const durationCell = row?.querySelector("meta[itemprop=\"duration\"]")?.parentElement;
+                const durationCell = row?.querySelector("meta[itemprop=\"duration\"]")?.parentElement ?? row?.querySelector(".product_tracklist_heading_records_length");
                 const trackExtraArtists = [];
                 let trackArtists = albumArtists;
                 let trackTitle;
@@ -1864,7 +2596,8 @@
                     artists: trackArtists,
                     title: trackTitle,
                     duration: normalizeDuration(cleanString(durationCell?.textContent)),
-                    bpm: Number.parseInt(durationCell?.nextElementSibling?.textContent ?? "", 10) || void 0
+                    bpm: Number.parseInt(durationCell?.nextElementSibling?.textContent ?? "", 10) || void 0,
+                    isBonus: isBonusTrack(rawTitle)
                 };
             });
             return {
@@ -1873,6 +2606,7 @@
                 extraartists: albumExtraArtists,
                 artists: albumArtists,
                 title: albumTitle,
+                rawTitle: rawAlbumTitle,
                 label: albumLabel,
                 released: albumReleased,
                 number: getCatalogNumber(release),
@@ -1901,7 +2635,27 @@
         return data;
     }
     function getTrackItems() {
-        return Array.from(document.querySelectorAll("#playerTracks > .player__item"));
+        const items = Array.from(document.querySelectorAll("#playerTracks > .player__item"));
+        return items.length > 0 ? items : Array.from(document.querySelectorAll(".track__items, ol.tracks li.track"));
+    }
+    function getPageDate() {
+        const text = getTextFromTag(".album-meta__item, #info .meta p span") ?? "";
+        const [, country, language] = unsafeWindow.location.pathname.match(/\/([a-z]{2})-([a-z]{2})\/album\//) ?? [];
+        const numbers = text.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/);
+        if (numbers) {
+            const [day, month] = country === "us" ? [numbers[2], numbers[1]] : [numbers[1], numbers[2]];
+            const century = Number(numbers[3]) > 30 ? "19" : "20";
+            return normalizeReleaseDate(`${day}/${month}/${numbers[3].length === 2 ? `${century}${numbers[3]}` : numbers[3]}`);
+        }
+        const words = text.match(/(\d{1,2})(?:er|\.)?\s+(?:de\s+)?(\p{L}+)\s+(?:de\s+)?(\d{4})/u);
+        if (words && language) {
+            const month = Array.from({ length: 12 }, (_value, index) => new Date(Date.UTC(2e3, index, 1)).toLocaleString(language, {
+                month: "long",
+                timeZone: "UTC"
+            }).toLowerCase()).indexOf(words[2].toLowerCase()) + 1;
+            if (month > 0) return normalizeReleaseDate(`${words[1]}/${month}/${words[3]}`);
+        }
+        return normalizeReleaseDate(text);
     }
     function getTrackCount() {
         return Number(getTextFromTag("#playerTracks", null, "data-nbtracks")) || 0;
@@ -1916,7 +2670,8 @@
     }
     var qobuz = {
         id: "qobuz",
-        test: matchUrls("https://www.qobuz.com/*/album/*"),
+        test: matchUrls("https://www.qobuz.com/*/album/*", "https://web.archive.org/web/*/*qobuz.com*/album/*"),
+        hasRelease: () => !isWebarchive() || getTrackItems().length > 0,
         supports: { formats: [
             "WAV",
             "FLAC",
@@ -1939,23 +2694,27 @@
             const trackItems = getTrackItems();
             if (trackItems.length < getTrackCount()) throw new Error(`Only ${trackItems.length} of ${getTrackCount()} tracks are loaded. Click "See more" below the tracks until all are shown and try again.`);
             const data = getData();
-            const smallCover = getTextFromTag(".album-cover__image", null, "src");
-            const albumCover = smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, "_max$1") || null;
+            const smallCover = getTextFromTag(".album-cover__image", null, "src") ?? getTextFromTag("#product-cover-link img", null, "data-src");
+            const albumCover = (isWebarchive() ? smallCover : smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, "_max$1")) || null;
             const albumExtraArtists = [];
-            const albumArtists = normalizeMainArtists(getTextFromTag(".album-meta__title .artist-name"), albumExtraArtists);
-            const albumTitle = normalizeAlbumTitle(getTextFromTag(".album-meta__title .album-title"), albumExtraArtists);
-            const albumLabel = getTextFromTag(".album-meta__item a[href*=\"/label/\"]");
-            const albumReleased = data?.releaseDate || null;
+            const albumArtists = normalizeMainArtists(getTextFromTag(".album-meta__title .artist-name, .album-meta__artist, #info h2"), albumExtraArtists);
+            const rawAlbumTitle = getTextFromTag(".album-meta__title .album-title") ?? getTextFromTag("h1.album-meta__title, #info h1", null, "title");
+            const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
+            const albumLabel = getTextFromTag(".album-meta__item a[href*=\"/label/\"], #info a[href*=\"/label/\"]");
+            const albumReleased = data?.releaseDate || (isWebarchive() ? getPageDate() : null);
             const albumTracks = trackItems.map((track, index) => {
                 const artistRow = getTextFromTag(".track__item--artist", track);
                 const trackPosition = `${index + 1}`;
                 const trackExtraArtists = [];
+                const trackArtists = artistRow ? normalizeArtists([artistRow], trackExtraArtists) : albumArtists;
+                const rawTrackTitle = getTextFromTag(".track__item--name, .track-title", track);
                 return {
                     pos: trackPosition,
                     extraartists: trackExtraArtists,
-                    artists: artistRow ? normalizeArtists([artistRow], trackExtraArtists) : albumArtists,
-                    title: normalizeTitle(getTextFromTag(".track__item--name", track), trackExtraArtists),
-                    duration: normalizeDuration(getTextFromTag(".track__item--duration", track))
+                    artists: trackArtists,
+                    title: normalizeTitle(rawTrackTitle, trackExtraArtists),
+                    duration: normalizeDuration(getTextFromTag(".track__item--duration, .duration", track)?.match(/\d+(?::\d+)+/)?.[0]),
+                    isBonus: isBonusTrack(rawTrackTitle)
                 };
             });
             const toKey = (name) => name.toLowerCase().replace(/^the /, "");
@@ -1968,6 +2727,7 @@
                 extraartists: albumExtraArtists,
                 artists: albumArtists,
                 title: albumTitle,
+                rawTitle: rawAlbumTitle,
                 label: albumLabel,
                 released: albumReleased,
                 is24Bit: is24BitText(getTextFromTag(".album-meta .album-quality")),
@@ -2173,12 +2933,11 @@
     var styles_default$7 = ".discogs-submitter__about{margin-left:auto;display:flex;& .discogs-submitter__button.is-about[aria-expanded=true]{background:rgba(var(--ds-palette-secondary-color), 1);color:rgba(var(--ds-palette-primary-color), 1)}}.discogs-submitter__about__card{z-index:3;box-shadow:0 4px 16px rgba(var(--ds-color-black), .25);border:1px solid rgba(var(--ds-palette-secondary-color), .35);border-radius:var(--ds-radius);background:rgba(var(--ds-palette-primary-color), 1);outline:none;width:280px;padding:16px 16px 10px;font-size:13px;line-height:1.35;position:absolute;bottom:calc(100% + 8px);right:0}.discogs-submitter.is-dark .discogs-submitter__about__card{--ds-color-primary:72, 201, 155}.discogs-submitter__about__head{align-items:center;gap:12px;display:flex}.discogs-submitter__about__logo{flex:none;width:40px;height:40px}.discogs-submitter__about__name{font-size:15px;font-weight:700}.discogs-submitter__about__version{opacity:.75;font-size:12px}.discogs-submitter__about__text{margin:12px 0}.discogs-submitter__about__links{justify-content:center;gap:16px;display:flex}.discogs-submitter__about .discogs-submitter__about__link{color:rgba(var(--ds-color-primary), 1);text-underline-offset:2px;text-decoration:underline;&:hover{text-decoration:none}}.discogs-submitter__about__credit{border-top:1px solid rgba(var(--ds-palette-secondary-color), .15);text-align:center;margin-top:14px;padding-top:8px;font-size:11px;& .discogs-submitter__about__link{color:currentColor;text-decoration:none;&:hover{text-decoration:underline}}}.discogs-submitter__about__heart{vertical-align:middle;color:rgba(var(--ds-color-error), 1);font-family:var(--ds-font-monospace);animation:1s ease-in-out infinite ds-pulse;display:inline-block;@media (prefers-reduced-motion:reduce){animation:none}}@keyframes ds-pulse{0%{transform:scale(1)}50%{transform:scale(1.2)}to{transform:scale(1)}}";
     var styles_default$6 = ".discogs-submitter__header{gap:var(--ds-gap);padding:calc(var(--ds-gap) / 2) var(--ds-gap) var(--ds-gap);display:flex}.discogs-submitter__header__cover{width:40px;height:40px}.discogs-submitter__header__cover__logo,.discogs-submitter__header__cover__image{width:100%;height:100%}.discogs-submitter__header__cover__image{outline:1px solid rgba(var(--ds-palette-secondary-color), 1);border:1px solid rgba(var(--ds-palette-primary-color), 1);border-radius:calc(var(--ds-radius) / 2);object-fit:cover}.discogs-submitter__header__content{justify-content:space-between;align-items:center;gap:var(--ds-gap);flex:auto;display:flex}.discogs-submitter__header__title{text-shadow:0 0 10px rgba(var(--ds-palette-primary-color), .5);font-size:18px;font-weight:700}.discogs-submitter__header__actions{align-items:center;gap:4px;display:flex;& .discogs-submitter__button.is-icon{color:inherit;background:0 0;padding:6px;&:hover{background:rgba(var(--ds-palette-secondary-color), .12)}}}.discogs-submitter.is-position-left{& .discogs-submitter__header,& .discogs-submitter__header__actions,& .discogs-submitter__header__content{flex-direction:row-reverse}}.discogs-submitter.is-position-bottom .discogs-submitter__header{padding-bottom:calc(var(--ds-gap) / 2)}";
     var styles_default$5 = ".discogs-submitter__loader{visibility:hidden;opacity:0;z-index:10;backdrop-filter:blur(5px);background:rgba(var(--ds-palette-primary-color), .85);flex-direction:column;justify-content:center;align-items:center;gap:16px;width:100%;height:100%;transition:opacity .2s,visibility .2s;display:flex;position:absolute;top:0;left:0;&.is-loading{visibility:visible;opacity:1}@media (prefers-reduced-motion:reduce){transition:none}}.discogs-submitter__loader__icon{width:72px;height:72px;animation:1.8s linear infinite ds-spinner;@media (prefers-reduced-motion:reduce){animation:none}}.discogs-submitter__loader__cover{outline:1px solid rgba(var(--ds-palette-secondary-color), 1);box-shadow:0 6px 24px rgba(var(--ds-color-black), .3);border:1px solid rgba(var(--ds-palette-primary-color), 1);border-radius:var(--ds-radius);background:var(--ds-thumb-url) no-repeat 50%;object-fit:cover;background-size:cover;width:140px;height:140px}.discogs-submitter__loader__bar{background:rgba(var(--ds-palette-secondary-color), .12);border-radius:2px;width:140px;height:3px;position:relative;overflow:hidden;&:after{border-radius:inherit;background:rgba(var(--ds-color-primary), 1);content:\"\";width:40%;animation:1.2s ease-in-out infinite ds-slide;position:absolute;top:0;bottom:0;left:0}@media (prefers-reduced-motion:reduce){&:after{opacity:.5;width:100%;animation:none}}}.discogs-submitter__loader__label{color:rgba(var(--ds-palette-secondary-color), 1);font-size:14px}";
-    var styles_default$4 = ".discogs-submitter__results{--ds-field-background:rgba(var(--ds-palette-secondary-color), .045);gap:0 var(--ds-gap);font-size:12px;line-height:normal;font-family:var(--ds-font-sans);flex-wrap:wrap;display:flex;& .is-mono{font-family:var(--ds-font-monospace);font-variant-numeric:tabular-nums}}.discogs-submitter.is-dark .discogs-submitter__results{--ds-color-primary:72, 201, 155;--ds-field-background:rgba(var(--ds-palette-secondary-color), .08)}.discogs-submitter__results__tracks{display:contents}.discogs-submitter.is-position-bottom{& .discogs-submitter__results,& .discogs-submitter__results__tracks{width:calc(50% - var(--ds-gap) / 2);scrollbar-color:rgba(var(--ds-palette-secondary-color), 1) transparent;scrollbar-gutter:stable;scrollbar-width:thin;height:100%;padding:0 8px;overflow:auto}& .discogs-submitter__results{align-content:start}& .discogs-submitter__results__tracks{display:block;position:absolute;top:0;right:0}}.discogs-submitter__results__row{--row-background:transparent;--button-opacity:.3;gap:calc(var(--ds-gap) / 2);box-shadow:-8px 0 0 var(--row-background), 8px 0 0 var(--row-background);border-bottom:1px solid rgba(var(--ds-palette-secondary-color), .1);background:var(--row-background);grid-template-columns:62px 1fr;width:100%;padding:3px 0;transition:background .15s,box-shadow .15s;display:grid;&.is-half{width:calc(50% - var(--ds-gap) / 2)}&.is-tracklist{grid-template-columns:18px 1fr 1fr 52px;&>.discogs-submitter__results__head{text-align:left}&>.discogs-submitter__results__body:last-child{text-align:right}}&.is-notes{gap:calc(var(--ds-gap) / 6);grid-template-columns:1fr;&>.discogs-submitter__results__head{text-align:left}}&:is(:not(.is-tracklist),.is-track):is(:hover,:focus-within){--row-background:rgba(var(--ds-color-primary), .09);--ds-field-background:rgba(var(--ds-palette-primary-color), 1);--button-opacity:.75}}.discogs-submitter__results__head{text-align:right;padding-top:5px;font-weight:700}.discogs-submitter__results__body{flex-direction:column;align-items:start;gap:2px;display:flex;&.is-multiple{flex-flow:wrap;align-content:start;& .discogs-submitter__results__field{width:auto;max-width:100%}}&.is-inner{padding-left:8px}&.is-plain{padding-top:5px;display:block}&.is-number{font-weight:700}}.discogs-submitter__results__row.is-format-row>.discogs-submitter__results__body{align-items:center;column-gap:6px}.discogs-submitter__results__field{flex-wrap:nowrap;align-items:start;gap:2px;width:100%;display:flex;& .discogs-submitter__textarea{overflow:hidden;&.is-multiline{resize:vertical;width:100%;min-height:60px;overflow:auto}&:not(:focus,.is-check:placeholder-shown):is(:has(+.is-restore),:has(+.discogs-submitter__date+.is-restore)){background:rgba(var(--ds-color-primary), .12)}&.is-check:placeholder-shown{border-color:rgba(var(--ds-color-warning), 1);--placeholder-opacity:.75;background:rgba(var(--ds-color-warning), .22)}}& .discogs-submitter__select:not(.is-open):has(~.is-restore){background:rgba(var(--ds-color-primary), .12)}& .discogs-submitter__button.is-icon{--size:24px;opacity:var(--button-opacity);background:0 0;flex:none;padding:5px;&:is(:hover,:focus-visible){opacity:1;background:rgba(var(--ds-palette-secondary-color), .1);color:inherit}&.is-remove:is(:hover,:focus-visible){fill:rgba(var(--ds-color-error), 1);background:rgba(var(--ds-color-error), .12)}&.is-restore{opacity:1;color:rgba(var(--ds-color-primary), 1)}}}.discogs-submitter__results__dash{flex:none;justify-content:center;align-items:center;width:14px;height:24px;display:inline-flex}.discogs-submitter__textarea.is-join{min-width:28px;font-weight:700;font-family:var(--ds-font-monospace);text-align:center;padding-inline:4px}.discogs-submitter__textarea.is-role{word-break:normal;min-width:min-content}.discogs-submitter__date{flex:none;display:inline-flex;position:relative}.discogs-submitter__date__input{opacity:0;pointer-events:none;border:0;width:100%;height:100%;padding:0;position:absolute;inset:0}";
+    var styles_default$4 = ".discogs-submitter__results{--ds-field-background:rgba(var(--ds-palette-secondary-color), .045);gap:0 var(--ds-gap);font-size:12px;line-height:normal;font-family:var(--ds-font-sans);flex-wrap:wrap;display:flex;& .is-mono{font-family:var(--ds-font-monospace);font-variant-numeric:tabular-nums}}.discogs-submitter.is-dark .discogs-submitter__results{--ds-color-primary:72, 201, 155;--ds-field-background:rgba(var(--ds-palette-secondary-color), .08)}.discogs-submitter__results__tracks{display:contents}.discogs-submitter.is-position-bottom{& .discogs-submitter__results,& .discogs-submitter__results__tracks{width:calc(50% - var(--ds-gap) / 2);scrollbar-color:rgba(var(--ds-palette-secondary-color), 1) transparent;scrollbar-gutter:stable;scrollbar-width:thin;height:100%;padding:0 8px;overflow:auto}& .discogs-submitter__results{align-content:start}& .discogs-submitter__results__tracks{display:block;position:absolute;top:0;right:0}}.discogs-submitter__results__row{--row-background:transparent;--button-opacity:.3;gap:calc(var(--ds-gap) / 2);box-shadow:-8px 0 0 var(--row-background), 8px 0 0 var(--row-background);border-bottom:1px solid rgba(var(--ds-palette-secondary-color), .1);background:var(--row-background);grid-template-columns:62px 1fr;width:100%;padding:3px 0;transition:background .15s,box-shadow .15s;display:grid;&.is-half{width:calc(50% - var(--ds-gap) / 2)}&.is-tracklist{grid-template-columns:18px 1fr 1fr 52px;&>.discogs-submitter__results__head{text-align:left}&>.discogs-submitter__results__body:last-child{text-align:right}}&.is-notes{gap:calc(var(--ds-gap) / 6);grid-template-columns:1fr;&>.discogs-submitter__results__head{text-align:left}}&:is(:not(.is-tracklist),.is-track):is(:hover,:focus-within){--row-background:rgba(var(--ds-color-primary), .09);--ds-field-background:rgba(var(--ds-palette-primary-color), 1);--button-opacity:.75}}.discogs-submitter__results__head{text-align:right;padding-top:5px;font-weight:700}.discogs-submitter__results__body{flex-direction:column;align-items:start;gap:2px;display:flex;&.is-multiple{flex-flow:wrap;align-content:start;& .discogs-submitter__results__field{width:auto;max-width:100%}}&.is-inner{padding-left:8px}&.is-plain{padding-top:5px;display:block}&.is-number{font-weight:700}}.discogs-submitter__results__row.is-format-row>.discogs-submitter__results__body{align-items:center;column-gap:6px}.discogs-submitter__results__field{flex-wrap:nowrap;align-items:start;gap:2px;width:100%;display:flex;& .discogs-submitter__textarea{overflow:hidden;&.is-multiline{resize:vertical;width:100%;min-height:60px;overflow:auto}&:not(:focus,.is-check:placeholder-shown):is(:has(+.is-restore),:has(+.discogs-submitter__date+.is-restore)){background:rgba(var(--ds-color-primary), .12)}&.is-check:placeholder-shown{border-color:rgba(var(--ds-color-warning), 1);--placeholder-opacity:.75;background:rgba(var(--ds-color-warning), .22)}}& .discogs-submitter__select:not(.is-open):has(~.is-restore){background:rgba(var(--ds-color-primary), .12)}& .discogs-submitter__button.is-icon{--size:24px;opacity:var(--button-opacity);background:0 0;flex:none;padding:5px;&:is(:hover,:focus-visible){opacity:1;background:rgba(var(--ds-palette-secondary-color), .1);color:inherit}&.is-remove:is(:hover,:focus-visible){fill:rgba(var(--ds-color-error), 1);background:rgba(var(--ds-color-error), .12)}&.is-restore{opacity:1;color:rgba(var(--ds-color-primary), 1)}}}.discogs-submitter__results__dash{flex:none;justify-content:center;align-items:center;width:14px;height:24px;display:inline-flex}.discogs-submitter__textarea.is-join{min-width:28px;font-weight:700;font-family:var(--ds-font-monospace);text-align:center;padding-inline:4px}.discogs-submitter__select:has(>.is-role){min-width:min-content;& .discogs-submitter__select__placeholder{white-space:normal;overflow:visible}}.discogs-submitter__date{flex:none;display:inline-flex;position:relative}.discogs-submitter__date__input{opacity:0;pointer-events:none;border:0;width:100%;height:100%;padding:0;position:absolute;inset:0}";
     var styles_default$3 = ".discogs-submitter__resize{z-index:1;cursor:ew-resize;touch-action:none;user-select:none;outline:none;width:8px;height:100%;position:absolute;top:0;&:after{opacity:0;background:rgba(var(--ds-palette-secondary-color), 1);content:\"\";width:3px;height:100%;transition:opacity .15s;position:absolute;top:0;left:0}&:is(:hover,:active,:focus-visible):after{opacity:1}}.discogs-submitter.is-position-left .discogs-submitter__resize{border-right:1px solid rgba(var(--ds-palette-primary-color), 1);right:0;&:after{left:auto;right:0}}.discogs-submitter.is-position-right .discogs-submitter__resize{border-left:1px solid rgba(var(--ds-palette-primary-color), 1);left:0}.discogs-submitter.is-position-bottom .discogs-submitter__resize{cursor:ns-resize;border-top:1px solid rgba(var(--ds-palette-primary-color), 1);width:100%;height:8px;left:0;&:after{width:100%;height:3px}}";
     var styles_default$2 = ".discogs-submitter__status{--status-color:rgba(var(--ds-palette-secondary-color), 1);align-items:start;gap:var(--ds-gap);z-index:1;transition:var(--ds-transition);border-left:4px solid var(--status-color);border-radius:calc(var(--ds-radius) / 2);margin-bottom:12px;padding:8px 10px;font-size:13px;line-height:1.35;display:flex;position:relative;overflow:hidden;&:after{opacity:.1;z-index:-1;transition:var(--ds-transition);background:var(--status-color);content:\"\";width:100%;height:100%;position:absolute;top:0;left:0}&.is-success{--status-color:rgba(var(--ds-color-success), 1)}&.is-error{--status-color:rgba(var(--ds-color-error), 1)}&.is-info{--status-color:rgba(var(--ds-color-info), 1)}&.is-warning{--status-color:rgba(var(--ds-color-warning), 1)}& .discogs-submitter__button{flex:none;margin-left:auto;&.is-debug{--size:24px;opacity:.55;color:inherit;background:0 0;padding:4px;&:is(:hover,:focus-visible,.is-success,.is-error){opacity:1}&.is-success{color:rgba(var(--ds-color-success), 1)}&.is-error{color:rgba(var(--ds-color-error), 1)}}}}.discogs-submitter__status__title{font-size:14px;font-weight:700}.discogs-submitter.is-position-bottom .discogs-submitter__status{flex:1 1 0;margin-bottom:0}";
     var styles_default$1 = ".discogs-submitter{visibility:hidden;opacity:0;z-index:999999;box-sizing:border-box;box-shadow:0 0 15px rgba(var(--ds-color-black), .3);background:rgba(var(--ds-palette-primary-color), 1);width:var(--ds-panel-width);color:rgba(var(--ds-palette-secondary-color), 1);color-scheme:light;flex-direction:column;justify-content:start;transition:all .5s;display:flex;position:fixed;top:0;bottom:0;overflow:hidden;@media (prefers-reduced-motion:reduce){transition:none}&:after{z-index:-1;mask-image:linear-gradient(to bottom, rgba(var(--ds-color-black), 1) 0%, rgba(var(--ds-color-black), .025) 150px);filter:blur(4px)opacity(80%);background:var(--ds-thumb-url) no-repeat 50% 0;content:\"\";background-size:100%;width:100%;height:100%;position:absolute;top:0;left:0;overflow:hidden;transform:scale(1.04)}&.is-open{visibility:visible;opacity:1}&.is-resizing{transition:none}&.is-dark{color-scheme:dark;&:after{filter:blur(4px)opacity(40%)}}&.is-position-left{left:0;transform:translate(-100%);&.is-open{transform:translate(0)}}&.is-position-right{right:0;transform:translate(100%);&.is-open{transform:translate(0)}}&.is-position-bottom{width:100%;height:var(--ds-panel-height);top:auto;left:0;transform:translateY(100%);&.is-open{transform:translateY(0)}}:root:has(#wm-ipp-base) &.is-webarchive:not(.is-position-bottom){top:var(--wm-toolbar-height,0)}}.discogs-submitter__content{scrollbar-color:rgba(var(--ds-palette-secondary-color), 1) transparent;scrollbar-gutter:stable;scrollbar-width:thin;-webkit-overflow-scrolling:touch;height:100%;margin:0 12px;padding:0 8px;overflow:auto;&::-webkit-scrollbar{width:6px}}.discogs-submitter__footer{padding:12px var(--ds-gap) calc(var(--ds-gap) / 2)}.discogs-submitter.is-position-bottom{& .discogs-submitter__content{flex:1 1 0;min-height:0;padding:0;position:relative;overflow:visible}& .discogs-submitter__footer{align-items:center;gap:var(--ds-gap);padding-top:calc(var(--ds-gap) / 2);display:flex}}@keyframes ds-spinner{0%{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes ds-slide{0%{transform:translate(-100%)}to{transform:translate(250%)}}";
     var styles_default = ".discogs-submitter__actions{flex-wrap:nowrap;align-items:center;gap:12px;display:flex;position:relative;& .discogs-submitter__button{--size:48px;font-size:18px;&.is-icon{flex:none;padding:11px}}}.discogs-submitter.is-position-bottom .discogs-submitter__actions{flex:0 0 420px}";
-    var MIN_VARIOUS_ARTISTS = 4;
     function mapToPayload(data, sourceUrl, options) {
         const { format = "WAV" } = options || {};
         const releaseArtists = data.artists || [];
@@ -2193,13 +2952,11 @@
         if ((!finalReleaseArtists.length || finalReleaseArtists.length === 1 && !finalReleaseArtists[0].name) && allTracksShareSameArtists && firstTrackArtists.length > 0) finalReleaseArtists = firstTrackArtists;
         const allTracksMatchRelease = hasReleaseArtists(tracks, finalReleaseArtists);
         const labelName = data.label || "Not On Label";
-        const releaseFormat = options?.descriptions || extractFormatFromTitle(data.title);
+        const releaseFormat = options?.descriptions || extractFormatFromTitle(data.rawTitle || data.title);
         const totalTracks = String(tracks.length || 1);
-        const validBpmTracks = tracks.filter((track) => track.bpm);
-        const infoBpm = validBpmTracks.length > 0 ? `BPM's:\n${validBpmTracks.map((track) => `${track.pos}: ${track.bpm}`).join("\n")}` : "";
         let finalArtists = finalReleaseArtists;
         if ((!finalArtists.length || finalArtists[0]?.name === "") && tracks.length > 1) {
-            if (new Set(tracks.map((track) => (track.artists?.[0]?.name || "").toLowerCase()).filter(Boolean)).size >= MIN_VARIOUS_ARTISTS) {finalArtists = [{
+            if (new Set(tracks.map((track) => (track.artists?.[0]?.name || "").toLowerCase()).filter(Boolean)).size >= 4) {finalArtists = [{
                 name: VARIOUS_ARTIST_NAME,
                 join: ","
             }];}
@@ -2231,7 +2988,7 @@
                 title: track.title || "",
                 duration: track.duration || ""
             })),
-            notes: data.notes ?? infoBpm,
+            notes: data.notes ?? createNotes(tracks),
             submissionNotes: data.submissionNotes || `${sourceUrl}\n---\nA digital release has been added.`
         };
         return {
@@ -2239,6 +2996,11 @@
             full_data: JSON.stringify(payload),
             sub_notes: payload.submissionNotes
         };
+    }
+    function createNotes(tracks) {
+        const bonusNotes = tracks.filter((track) => track.isBonus).map((track) => `Track ${track.pos} is a bonus track.`);
+        const bpmNotes = tracks.filter((track) => track.bpm).map((track) => `${track.pos}: ${track.bpm}`);
+        return [bonusNotes.join("\n"), bpmNotes.length > 0 ? `BPM's:\n${bpmNotes.join("\n")}` : ""].filter(Boolean).join("\n\n");
     }
     function hasReleaseArtists(tracks, releaseArtists) {
         const toSortedNames = (artists) => artists.map((artist) => (artist.name || "").trim().toLowerCase()).sort();
@@ -2250,8 +3012,8 @@
         return tracks.length > 0 && (haveNames(releaseNames) || haveNames(releaseNames.filter(Boolean)));
     }
     function isDistributor(label) {
-        const name = cleanString(label)?.toLowerCase();
-        return DISTRIBUTORS.some((distributor) => distributor.toLowerCase() === name);
+        const name = cleanString(label)?.toLowerCase() ?? "";
+        return DISTRIBUTOR_LABEL_PATTERN.test(name) || DISTRIBUTORS.some((distributor) => distributor.toLowerCase() === name);
     }
     function normalizeLabel(label, primaryArtistName) {
         const cleanLabel = cleanString(label) || "";
@@ -2291,6 +3053,7 @@
     }
     var Select = class Select {
         select;
+        sharedValues;
         static instances = new WeakMap();
         static createdCount = 0;
         static opened = null;
@@ -2301,13 +3064,14 @@
         listId;
         container;
         label;
-        items;
+        items = [];
         search;
         placeholder;
         count;
         isOpen = false;
-        constructor(select) {
+        constructor(select, sharedValues) {
             this.select = select;
+            this.sharedValues = sharedValues;
             this.isMultiple = select.multiple;
             this.hasIcons = Boolean(select.options[0]?.dataset.icon);
             this.name = select.getAttribute("aria-label") ?? "";
@@ -2329,13 +3093,33 @@
             this.placeholder = this.container.querySelector(".discogs-submitter__select__placeholder");
             this.count = this.container.querySelector(".discogs-submitter__select__count");
             this.search = this.container.querySelector(".discogs-submitter__select__search");
-            this.items = this.renderItems();
+            if (!this.sharedValues) this.renderItems();
             select.setAttribute("hidden", "true");
             select.before(this.container);
             this.container.appendChild(select);
             this.bindEvents();
             this.refresh();
             Select.instances.set(this.container, this);
+        }
+        static getChoice(select) {
+            return Array.from(select.options).filter((option) => option.selected).map((option) => option.value);
+        }
+        fillSharedList() {
+            if (!this.sharedValues) return;
+            const choice = Select.getChoice(this.select);
+            const values = [...choice, ...this.sharedValues.filter((value) => !choice.includes(value))];
+            this.select.replaceChildren(...values.map((name) => {
+                const option = document.createElement("option");
+                option.value = name;
+                option.text = name;
+                return option;
+            }));
+            Array.from(this.select.options).forEach((option) => {
+                option.selected = choice.includes(option.value);
+            });
+            getRequiredElement(this.container, ".discogs-submitter__select__options").replaceChildren();
+            this.renderItems();
+            this.refresh();
         }
         renderItems() {
             const options = getRequiredElement(this.container, ".discogs-submitter__select__options");
@@ -2349,7 +3133,8 @@
                     isMultiple: this.isMultiple
                 }, options);
             });
-            return Array.from(options.querySelectorAll(".discogs-submitter__select__list__item"));
+            this.items = Array.from(options.querySelectorAll(".discogs-submitter__select__list__item"));
+            this.items.forEach((item, index) => item.addEventListener("click", () => this.selectOption(index)));
         }
         refresh() {
             this.items.forEach((item, index) => {
@@ -2362,12 +3147,15 @@
         }
         filter() {
             const query = toSearchable(this.search?.value ?? "");
-            const matches = this.items.filter((item, index) => {
-                const isMatch = toSearchable(this.select.options[index].text).includes(query);
-                item.hidden = !isMatch;
-                return isMatch;
+            let firstMatch;
+            let bestMatch;
+            this.items.forEach((item, index) => {
+                const position = toSearchable(this.select.options[index].text).indexOf(query);
+                item.hidden = position === -1;
+                if (position !== -1) firstMatch ??= item;
+                if (position === 0) bestMatch ??= item;
             });
-            this.setActive(query.trim() ? matches[0] : void 0);
+            this.setActive(query.trim() ? bestMatch ?? firstMatch : void 0);
         }
         setActive(activeItem) {
             const focusTarget = this.search ?? this.label;
@@ -2396,10 +3184,12 @@
                 this.placeholder.textContent = text;
                 this.placeholder.classList.toggle("is-selected", selectedOptions.length > 0);
             }
-            if (this.count) this.count.textContent = selectedOptions.length > 1 ? `+${selectedOptions.length - 1}` : "";
+            if (this.count) {
+                this.count.textContent = selectedOptions.length > 1 ? `+${selectedOptions.length - 1}` : "";
+                this.label.title = selectedOptions.length > 1 ? selectedOptions.map((option) => option.text).join(", ") : "";
+            }
         }
         bindEvents() {
-            this.items.forEach((item, index) => item.addEventListener("click", () => this.selectOption(index)));
             this.label.addEventListener("click", () => this.toggleDropdown());
             this.label.addEventListener("keydown", (event) => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -2440,8 +3230,9 @@
         openDropdown() {
             this.isOpen = true;
             Select.opened = this;
-            this.placeList();
+            this.fillSharedList();
             this.container.classList.add("is-open");
+            this.placeList();
             this.setListInert(false);
             this.label.setAttribute("aria-expanded", "true");
             document.addEventListener("click", this.handleOutsideClick);
@@ -2450,15 +3241,32 @@
         placeList() {
             const list = getRequiredElement(this.container, ".discogs-submitter__select__list");
             this.container.classList.remove("is-upward");
+            list.style.left = "";
+            list.style.maxWidth = "";
             list.style.maxHeight = "";
             const trigger = this.container.getBoundingClientRect();
             let areaTop = 0;
             let areaBottom = window.innerHeight;
-            for (let parent = this.container.parentElement; parent && parent !== document.body; parent = parent.parentElement) {if (getComputedStyle(parent).overflowY !== "visible") {
-                const area = parent.getBoundingClientRect();
-                areaTop = Math.max(areaTop, area.top);
-                areaBottom = Math.min(areaBottom, area.bottom);
-            }}
+            let areaLeft = 0;
+            let areaRight = document.documentElement.clientWidth;
+            let isAbsolute = false;
+            for (let parent = this.container.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                const { overflowY, position } = getComputedStyle(parent);
+                if (isAbsolute && position === "static") continue;
+                isAbsolute = position === "absolute";
+                if (overflowY !== "visible") {
+                    const area = parent.getBoundingClientRect();
+                    const contentLeft = area.left + parent.clientLeft;
+                    areaTop = Math.max(areaTop, area.top);
+                    areaBottom = Math.min(areaBottom, area.bottom);
+                    areaLeft = Math.max(areaLeft, contentLeft);
+                    areaRight = Math.min(areaRight, contentLeft + parent.clientWidth);
+                }
+            }
+            const roomAcross = areaRight - areaLeft - 16;
+            if (list.offsetWidth > roomAcross) list.style.maxWidth = `${Math.max(roomAcross, 0)}px`;
+            const excess = trigger.left + this.container.clientLeft + list.offsetLeft + list.offsetWidth - (areaRight - LIST_MARGIN_PX);
+            if (excess > 0) list.style.left = `${list.offsetLeft - excess}px`;
             const roomBelow = areaBottom - (trigger.top + this.container.clientTop + list.offsetTop) - LIST_MARGIN_PX;
             const roomAbove = trigger.top - areaTop - LIST_MARGIN_PX;
             const isUpward = list.offsetHeight > roomBelow && roomAbove > roomBelow;
@@ -2501,8 +3309,8 @@
         static closeOpen() {
             Select.opened?.closeDropdown();
         }
-        static init(select) {
-            if (!select.parentNode || !Select.isEnhanced(select.parentNode)) new Select(select);
+        static init(select, sharedValues) {
+            if (!select.parentNode || !Select.isEnhanced(select.parentNode)) new Select(select, sharedValues);
         }
         static isEnhanced(node) {
             return Select.instances.has(node);
@@ -2510,7 +3318,12 @@
         static sync(container, next) {
             const instance = Select.instances.get(container);
             if (!instance) return;
-            if (instance.isMultiple) {Array.from(instance.select.options).forEach((option, index) => {
+            if (instance.sharedValues) {
+                if (Select.getChoice(instance.select).join() === Select.getChoice(next).join()) return;
+                instance.select.replaceChildren(...Array.from(next.options));
+                getRequiredElement(instance.container, ".discogs-submitter__select__options").replaceChildren();
+                instance.items = [];
+            } else if (instance.isMultiple) {Array.from(instance.select.options).forEach((option, index) => {
                 option.selected = next.options[index].selected;
             });}
             else instance.select.value = next.value;
@@ -2682,7 +3495,7 @@
         update();
         if (index !== -1 && !controls[index].isConnected) [...controls.slice(index), ...controls.slice(0, index).reverse()].find((control) => control.isConnected)?.focus();
     }
-    var template_default$3 = "<div class=\"discogs-submitter__results\">\n  <div class=\"discogs-submitter__results__row\">\n    <div class=\"discogs-submitter__results__head\">Artists</div>\n    <div class=\"discogs-submitter__results__body is-multiple\">\n      <var data-loop=\"releaseArtists\">\n        <div class=\"discogs-submitter__results__field\">\n          <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release artist\" data-field=\"artists.name\" data-value=\"name\" data-attr=\"data-index:_index\" placeholder=\"Artist...\"></textarea>\n          <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"artists.name\" data-attr=\"data-index:_index\" title=\"Restore original artist\" aria-label=\"Restore original artist\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n          <var data-if=\"_canRemove\"><svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"artists.name\" data-attr=\"data-index:_index\" title=\"Remove artist\" aria-label=\"Remove artist\"><use href=\"#ds-icon-trash\"></use></svg></var>\n        </div>\n        <var data-if=\"!_last\">\n          <div class=\"discogs-submitter__results__field\">\n            <textarea class=\"discogs-submitter__textarea is-edit is-join\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Artist join\" data-field=\"artists.join\" data-value=\"join\" data-attr=\"data-index:_index\" placeholder=\",\"></textarea>\n          </div>\n        </var>\n      </var>\n      <div class=\"discogs-submitter__results__field\">\n        <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"artists\" title=\"Add artist\" aria-label=\"Add artist\"><use href=\"#ds-icon-plus\"></use></svg>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row\">\n    <div class=\"discogs-submitter__results__head\">Title</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-check\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release title\" data-field=\"title\" data-value=\"rawTitle\" placeholder=\"Title...\"></textarea>\n        <var data-if=\"canRestore.title\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"title\" title=\"Restore original title\" aria-label=\"Restore original title\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Label</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-check\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Record label\" data-field=\"label\" data-value=\"rawLabel\" placeholder=\"Label...\"></textarea>\n        <var data-if=\"canRestore.label\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"label\" title=\"Restore original label\" aria-label=\"Restore original label\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Catalog</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-mono\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Catalog number\" data-field=\"number\" data-value=\"rawNumber\" placeholder=\"Catalog...\"></textarea>\n        <var data-if=\"canRestore.number\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"number\" title=\"Restore original catalog\" aria-label=\"Restore original catalog number\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Released</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-mono\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release date\" data-field=\"released\" data-value=\"rawReleased\" placeholder=\"Date...\"></textarea>\n        <span class=\"discogs-submitter__date\">\n          <input class=\"discogs-submitter__date__input is-edit is-date-picker\" type=\"date\" tabindex=\"-1\" aria-hidden=\"true\" data-field=\"released\" data-value=\"rawReleased\">\n          <svg class=\"discogs-submitter__button is-icon is-date\" role=\"button\" tabindex=\"0\" data-field=\"released\" title=\"Pick a date\" aria-label=\"Pick a release date\"><use href=\"#ds-icon-calendar\"></use></svg>\n        </span>\n        <var data-if=\"canRestore.released\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"released\" title=\"Restore original release date\" aria-label=\"Restore original release date\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Country</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <select class=\"is-edit is-country\" autocomplete=\"off\" aria-label=\"Release country\" data-field=\"country\" data-placeholder=\"Country...\" data-search=\"Search...\">\n          <option value=\"\">–</option>\n          <optgroup data-unwrap data-loop=\"availableCountries\">\n            <option data-attr=\"value:_value\" data-if=\"isSelected\" data-text=\"_value\" selected></option>\n            <option data-attr=\"value:_value\" data-if=\"!isSelected\" data-text=\"_value\"></option>\n          </optgroup>\n        </select>\n        <var data-if=\"canRestore.country\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"country\" title=\"Restore original country\" aria-label=\"Restore original country\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-format-row\">\n    <div class=\"discogs-submitter__results__head\">Format</div>\n    <div class=\"discogs-submitter__results__body is-multiple\">\n      <var data-loop=\"format\"> <var>qty</var> x <var>name</var>, </var>\n      <div class=\"discogs-submitter__results__field\">\n        <select class=\"is-format\" autocomplete=\"off\" aria-label=\"File format\" data-placeholder=\"Format...\">\n          <optgroup data-unwrap data-loop=\"availableFormats\">\n            <option data-attr=\"value:_value\" data-if=\"isSelected\" data-text=\"_value\" selected></option>\n            <option data-attr=\"value:_value\" data-if=\"!isSelected\" data-text=\"_value\"></option>\n          </optgroup>\n        </select>\n      </div>\n      <div class=\"discogs-submitter__results__field\">\n        <select class=\"is-description\" multiple autocomplete=\"off\" aria-label=\"Format description\" data-placeholder=\"Description...\">\n          <optgroup data-unwrap data-loop=\"availableDescriptions\">\n            <option data-attr=\"value:_value\" data-if=\"isSelected\" data-text=\"_value\" selected></option>\n            <option data-attr=\"value:_value\" data-if=\"!isSelected\" data-text=\"_value\"></option>\n          </optgroup>\n        </select>\n      </div>\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Format details\" data-field=\"formatText\" data-value=\"formatText\" placeholder=\"Free Text...\"></textarea>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__tracks\">\n    <div class=\"discogs-submitter__results__row is-tracklist\">\n      <div class=\"discogs-submitter__results__head\">#</div>\n      <div class=\"discogs-submitter__results__head\">Artist</div>\n      <div class=\"discogs-submitter__results__head\">Title / Credits</div>\n      <div class=\"discogs-submitter__results__head\">Duration</div>\n    </div>\n\n    <var data-if=\"!tracks.length\">\n      <div class=\"discogs-submitter__results__row\">\n        <div class=\"discogs-submitter__results__body\">⚠️ No tracks found.</div>\n      </div>\n    </var>\n\n    <var data-loop=\"tracks\">\n      <div class=\"discogs-submitter__results__row is-tracklist is-track\" data-attr=\"data-index:_index\">\n        <div class=\"discogs-submitter__results__body is-plain is-mono is-number\"><var>pos</var></div>\n        <div class=\"discogs-submitter__results__body is-multiple\">\n          <var data-if=\"showTrackArtists\">\n            <var data-loop=\"trackArtists\">\n              <div class=\"discogs-submitter__results__field\">\n                <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track artist\" data-field=\"tracks.artists.name\" data-value=\"name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\"Artist...\"></textarea>\n                <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"tracks.artists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Restore original artist\" aria-label=\"Restore original track artist\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n                <svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"tracks.artists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Remove artist\" aria-label=\"Remove track artist\"><use href=\"#ds-icon-trash\"></use></svg>\n              </div>\n              <var data-if=\"!_last\">\n                <div class=\"discogs-submitter__results__field\">\n                  <textarea class=\"discogs-submitter__textarea is-edit is-join\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track artist join\" data-field=\"tracks.artists.join\" data-value=\"join\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\",\"></textarea>\n                </div>\n              </var>\n            </var>\n          </var>\n          <div class=\"discogs-submitter__results__field\">\n            <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"tracks.artists\" data-attr=\"data-index:_index\" title=\"Add artist\" aria-label=\"Add track artist\"><use href=\"#ds-icon-plus\"></use></svg>\n          </div>\n        </div>\n        <div class=\"discogs-submitter__results__body\">\n          <div class=\"discogs-submitter__results__field\">\n            <textarea class=\"discogs-submitter__textarea is-edit is-check\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track title\" data-field=\"tracks.title\" data-value=\"title\" data-attr=\"data-index:_index\" placeholder=\"Title...\"></textarea>\n            <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"tracks.title\" data-attr=\"data-index:_index\" title=\"Restore original title\" aria-label=\"Restore original track title\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n            <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"tracks.extraartists\" data-attr=\"data-index:_index\" title=\"Add credit\" aria-label=\"Add track credit\"><use href=\"#ds-icon-plus\"></use></svg>\n          </div>\n          <var data-loop=\"trackExtraartists\">\n            <div class=\"discogs-submitter__results__body is-multiple is-inner\">\n              <div class=\"discogs-submitter__results__field\">\n                <textarea class=\"discogs-submitter__textarea is-edit is-role\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track credit role\" data-field=\"tracks.extraartists.role\" data-value=\"role\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\"Role...\"></textarea>\n                <span class=\"discogs-submitter__results__dash\">–</span>\n                <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track credit artist\" data-field=\"tracks.extraartists.name\" data-value=\"name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\"Artist...\"></textarea>\n                <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"tracks.extraartists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Restore original credit\" aria-label=\"Restore original track credit\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n                <svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"tracks.extraartists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Remove credit\" aria-label=\"Remove track credit\"><use href=\"#ds-icon-trash\"></use></svg>\n              </div>\n            </div>\n          </var>\n        </div>\n        <div class=\"discogs-submitter__results__body is-plain is-mono\"><var>duration</var></div>\n      </div>\n    </var>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-notes\">\n    <div class=\"discogs-submitter__results__head\">Credits</div>\n    <div class=\"discogs-submitter__results__body\">\n      <var data-loop=\"rawExtraartists\">\n        <div class=\"discogs-submitter__results__field\">\n          <textarea class=\"discogs-submitter__textarea is-edit is-role\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Credit role\" data-field=\"extraartists.role\" data-value=\"role\" data-attr=\"data-index:_index\" placeholder=\"Role...\"></textarea>\n          <span class=\"discogs-submitter__results__dash\">–</span>\n          <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Credit artist\" data-field=\"extraartists.name\" data-value=\"name\" data-attr=\"data-index:_index\" placeholder=\"Artist...\"></textarea>\n          <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"extraartists.name\" data-attr=\"data-index:_index\" title=\"Restore original credit\" aria-label=\"Restore original credit\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n          <svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"extraartists.name\" data-attr=\"data-index:_index\" title=\"Remove credit\" aria-label=\"Remove credit\"><use href=\"#ds-icon-trash\"></use></svg>\n        </div>\n      </var>\n      <div class=\"discogs-submitter__results__field\">\n        <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"extraartists\" title=\"Add credit\" aria-label=\"Add credit\"><use href=\"#ds-icon-plus\"></use></svg>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-notes\">\n    <div class=\"discogs-submitter__results__head\">Notes</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-multiline\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release notes\" data-field=\"notes\" data-value=\"rawNotes\" placeholder=\"Notes...\"></textarea>\n        <var data-if=\"canRestore.notes\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"notes\" title=\"Restore original notes\" aria-label=\"Restore original notes\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-notes\">\n    <div class=\"discogs-submitter__results__head\">Submission Notes</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-multiline\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Submission notes\" data-field=\"submissionNotes\" data-value=\"rawSubmissionNotes\" placeholder=\"Submission Notes...\"></textarea>\n        <var data-if=\"canRestore.submissionNotes\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"submissionNotes\" title=\"Restore original submission notes\" aria-label=\"Restore original submission notes\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n</div>\n";
+    var template_default$3 = "<div class=\"discogs-submitter__results\">\n  <div class=\"discogs-submitter__results__row\">\n    <div class=\"discogs-submitter__results__head\">Artists</div>\n    <div class=\"discogs-submitter__results__body is-multiple\">\n      <var data-loop=\"releaseArtists\">\n        <div class=\"discogs-submitter__results__field\">\n          <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release artist\" data-field=\"artists.name\" data-value=\"name\" data-attr=\"data-index:_index\" placeholder=\"Artist...\"></textarea>\n          <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"artists.name\" data-attr=\"data-index:_index\" title=\"Restore original artist\" aria-label=\"Restore original artist\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n          <var data-if=\"_canRemove\"><svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"artists.name\" data-attr=\"data-index:_index\" title=\"Remove artist\" aria-label=\"Remove artist\"><use href=\"#ds-icon-trash\"></use></svg></var>\n        </div>\n        <var data-if=\"!_last\">\n          <div class=\"discogs-submitter__results__field\">\n            <textarea class=\"discogs-submitter__textarea is-edit is-join\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Artist join\" data-field=\"artists.join\" data-value=\"join\" data-attr=\"data-index:_index\" placeholder=\",\"></textarea>\n          </div>\n        </var>\n      </var>\n      <div class=\"discogs-submitter__results__field\">\n        <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"artists\" title=\"Add artist\" aria-label=\"Add artist\"><use href=\"#ds-icon-plus\"></use></svg>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row\">\n    <div class=\"discogs-submitter__results__head\">Title</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-check\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release title\" data-field=\"title\" data-value=\"rawTitle\" placeholder=\"Title...\"></textarea>\n        <var data-if=\"canRestore.title\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"title\" title=\"Restore original title\" aria-label=\"Restore original title\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Label</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-check\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Record label\" data-field=\"label\" data-value=\"rawLabel\" placeholder=\"Label...\"></textarea>\n        <var data-if=\"canRestore.label\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"label\" title=\"Restore original label\" aria-label=\"Restore original label\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Catalog</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-mono\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Catalog number\" data-field=\"number\" data-value=\"rawNumber\" placeholder=\"Catalog...\"></textarea>\n        <var data-if=\"canRestore.number\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"number\" title=\"Restore original catalog\" aria-label=\"Restore original catalog number\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Released</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-mono\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release date\" data-field=\"released\" data-value=\"rawReleased\" placeholder=\"Date...\"></textarea>\n        <span class=\"discogs-submitter__date\">\n          <input class=\"discogs-submitter__date__input is-edit is-date-picker\" type=\"date\" tabindex=\"-1\" aria-hidden=\"true\" data-field=\"released\" data-value=\"rawReleased\">\n          <svg class=\"discogs-submitter__button is-icon is-date\" role=\"button\" tabindex=\"0\" data-field=\"released\" title=\"Pick a date\" aria-label=\"Pick a release date\"><use href=\"#ds-icon-calendar\"></use></svg>\n        </span>\n        <var data-if=\"canRestore.released\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"released\" title=\"Restore original release date\" aria-label=\"Restore original release date\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-half\">\n    <div class=\"discogs-submitter__results__head\">Country</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <select class=\"is-edit is-country\" autocomplete=\"off\" aria-label=\"Release country\" data-field=\"country\" data-placeholder=\"Country...\" data-search=\"Search...\">\n          <option value=\"\">–</option>\n          <optgroup data-unwrap data-loop=\"availableCountries\">\n            <option data-attr=\"value:_value\" data-if=\"isSelected\" data-text=\"_value\" selected></option>\n            <option data-attr=\"value:_value\" data-if=\"!isSelected\" data-text=\"_value\"></option>\n          </optgroup>\n        </select>\n        <var data-if=\"canRestore.country\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"country\" title=\"Restore original country\" aria-label=\"Restore original country\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-format-row\">\n    <div class=\"discogs-submitter__results__head\">Format</div>\n    <div class=\"discogs-submitter__results__body is-multiple\">\n      <var data-loop=\"format\"> <var>qty</var> x <var>name</var>, </var>\n      <div class=\"discogs-submitter__results__field\">\n        <select class=\"is-format\" autocomplete=\"off\" aria-label=\"File format\" data-placeholder=\"Format...\">\n          <optgroup data-unwrap data-loop=\"availableFormats\">\n            <option data-attr=\"value:_value\" data-if=\"isSelected\" data-text=\"_value\" selected></option>\n            <option data-attr=\"value:_value\" data-if=\"!isSelected\" data-text=\"_value\"></option>\n          </optgroup>\n        </select>\n      </div>\n      <div class=\"discogs-submitter__results__field\">\n        <select class=\"is-description\" multiple autocomplete=\"off\" aria-label=\"Format description\" data-placeholder=\"Description...\">\n          <optgroup data-unwrap data-loop=\"availableDescriptions\">\n            <option data-attr=\"value:_value\" data-if=\"isSelected\" data-text=\"_value\" selected></option>\n            <option data-attr=\"value:_value\" data-if=\"!isSelected\" data-text=\"_value\"></option>\n          </optgroup>\n        </select>\n      </div>\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Format details\" data-field=\"formatText\" data-value=\"formatText\" placeholder=\"Free Text...\"></textarea>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__tracks\">\n    <div class=\"discogs-submitter__results__row is-tracklist\">\n      <div class=\"discogs-submitter__results__head\">#</div>\n      <div class=\"discogs-submitter__results__head\">Artist</div>\n      <div class=\"discogs-submitter__results__head\">Title / Credits</div>\n      <div class=\"discogs-submitter__results__head\">Duration</div>\n    </div>\n\n    <var data-if=\"!tracks.length\">\n      <div class=\"discogs-submitter__results__row\">\n        <div class=\"discogs-submitter__results__body\">⚠️ No tracks found.</div>\n      </div>\n    </var>\n\n    <var data-loop=\"tracks\">\n      <div class=\"discogs-submitter__results__row is-tracklist is-track\" data-attr=\"data-index:_index\">\n        <div class=\"discogs-submitter__results__body is-plain is-mono is-number\"><var>pos</var></div>\n        <div class=\"discogs-submitter__results__body is-multiple\">\n          <var data-if=\"showTrackArtists\">\n            <var data-loop=\"trackArtists\">\n              <div class=\"discogs-submitter__results__field\">\n                <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track artist\" data-field=\"tracks.artists.name\" data-value=\"name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\"Artist...\"></textarea>\n                <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"tracks.artists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Restore original artist\" aria-label=\"Restore original track artist\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n                <svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"tracks.artists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Remove artist\" aria-label=\"Remove track artist\"><use href=\"#ds-icon-trash\"></use></svg>\n              </div>\n              <var data-if=\"!_last\">\n                <div class=\"discogs-submitter__results__field\">\n                  <textarea class=\"discogs-submitter__textarea is-edit is-join\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track artist join\" data-field=\"tracks.artists.join\" data-value=\"join\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\",\"></textarea>\n                </div>\n              </var>\n            </var>\n          </var>\n          <div class=\"discogs-submitter__results__field\">\n            <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"tracks.artists\" data-attr=\"data-index:_index\" title=\"Add artist\" aria-label=\"Add track artist\"><use href=\"#ds-icon-plus\"></use></svg>\n          </div>\n        </div>\n        <div class=\"discogs-submitter__results__body\">\n          <div class=\"discogs-submitter__results__field\">\n            <textarea class=\"discogs-submitter__textarea is-edit is-check\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track title\" data-field=\"tracks.title\" data-value=\"title\" data-attr=\"data-index:_index\" placeholder=\"Title...\"></textarea>\n            <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"tracks.title\" data-attr=\"data-index:_index\" title=\"Restore original title\" aria-label=\"Restore original track title\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n            <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"tracks.extraartists\" data-attr=\"data-index:_index\" title=\"Add credit\" aria-label=\"Add track credit\"><use href=\"#ds-icon-plus\"></use></svg>\n          </div>\n          <var data-loop=\"trackExtraartists\">\n            <div class=\"discogs-submitter__results__body is-multiple is-inner\">\n              <div class=\"discogs-submitter__results__field\">\n                <select class=\"is-edit is-role\" multiple autocomplete=\"off\" aria-label=\"Track credit role\" data-field=\"tracks.extraartists.role\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" data-placeholder=\"Role...\" data-search=\"Search...\">\n                  <option data-loop=\"_roles\" data-attr=\"value:_value\" data-text=\"_value\" selected></option>\n                </select>\n                <span class=\"discogs-submitter__results__dash\">–</span>\n                <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Track credit artist\" data-field=\"tracks.extraartists.name\" data-value=\"name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" placeholder=\"Artist...\"></textarea>\n                <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"tracks.extraartists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Restore original credit\" aria-label=\"Restore original track credit\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n                <svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"tracks.extraartists.name\" data-attr=\"data-index:_trackIndex|data-subindex:_index\" title=\"Remove credit\" aria-label=\"Remove track credit\"><use href=\"#ds-icon-trash\"></use></svg>\n              </div>\n            </div>\n          </var>\n        </div>\n        <div class=\"discogs-submitter__results__body is-plain is-mono\"><var>duration</var></div>\n      </div>\n    </var>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-notes\">\n    <div class=\"discogs-submitter__results__head\">Credits</div>\n    <div class=\"discogs-submitter__results__body\">\n      <var data-loop=\"rawExtraartists\">\n        <div class=\"discogs-submitter__results__field\">\n          <select class=\"is-edit is-role\" multiple autocomplete=\"off\" aria-label=\"Credit role\" data-field=\"extraartists.role\" data-attr=\"data-index:_index\" data-placeholder=\"Role...\" data-search=\"Search...\">\n            <option data-loop=\"_roles\" data-attr=\"value:_value\" data-text=\"_value\" selected></option>\n          </select>\n          <span class=\"discogs-submitter__results__dash\">–</span>\n          <textarea class=\"discogs-submitter__textarea is-edit\" rows=\"1\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Credit artist\" data-field=\"extraartists.name\" data-value=\"name\" data-attr=\"data-index:_index\" placeholder=\"Artist...\"></textarea>\n          <var data-if=\"_canRestore\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"extraartists.name\" data-attr=\"data-index:_index\" title=\"Restore original credit\" aria-label=\"Restore original credit\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n          <svg class=\"discogs-submitter__button is-icon is-remove\" role=\"button\" tabindex=\"0\" data-field=\"extraartists.name\" data-attr=\"data-index:_index\" title=\"Remove credit\" aria-label=\"Remove credit\"><use href=\"#ds-icon-trash\"></use></svg>\n        </div>\n      </var>\n      <div class=\"discogs-submitter__results__field\">\n        <svg class=\"discogs-submitter__button is-icon is-add\" role=\"button\" tabindex=\"0\" data-field=\"extraartists\" title=\"Add credit\" aria-label=\"Add credit\"><use href=\"#ds-icon-plus\"></use></svg>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-notes\">\n    <div class=\"discogs-submitter__results__head\">Notes</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-multiline\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Release notes\" data-field=\"notes\" data-value=\"rawNotes\" placeholder=\"Notes...\"></textarea>\n        <var data-if=\"canRestore.notes\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"notes\" title=\"Restore original notes\" aria-label=\"Restore original notes\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"discogs-submitter__results__row is-notes\">\n    <div class=\"discogs-submitter__results__head\">Submission Notes</div>\n    <div class=\"discogs-submitter__results__body\">\n      <div class=\"discogs-submitter__results__field\">\n        <textarea class=\"discogs-submitter__textarea is-edit is-multiline\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" aria-label=\"Submission notes\" data-field=\"submissionNotes\" data-value=\"rawSubmissionNotes\" placeholder=\"Submission Notes...\"></textarea>\n        <var data-if=\"canRestore.submissionNotes\"><svg class=\"discogs-submitter__button is-icon is-restore\" role=\"button\" tabindex=\"0\" data-field=\"submissionNotes\" title=\"Restore original submission notes\" aria-label=\"Restore original submission notes\"><use href=\"#ds-icon-rotate-left\"></use></svg></var>\n      </div>\n    </div>\n  </div>\n</div>\n";
     var RESTORABLE_FIELDS = [
         "title",
         "label",
@@ -2713,6 +3526,7 @@
             rawReleased: editedData.released || "",
             rawExtraartists: (editedData.extraartists || []).map((credit, index) => ({
                 ...credit,
+                _roles: splitRoles(credit.role),
                 _index: index,
                 _canRestore: canRestore(`extraartists.${index}.name`)
             })),
@@ -2744,6 +3558,7 @@
                     })),
                     trackExtraartists: (rawTrack?.extraartists || []).map((credit, creditIndex) => ({
                         ...credit,
+                        _roles: splitRoles(credit.role),
                         _trackIndex: trackIndex,
                         _index: creditIndex,
                         _canRestore: canRestore(`tracks.${trackIndex}.extraartists.${creditIndex}.name`)
@@ -2843,6 +3658,7 @@
                 ".is-description",
                 ".is-country"
             ]) Select.init(getRequiredElement(this.contentElement, selector));
+            this.contentElement.querySelectorAll("select.is-role").forEach((select) => Select.init(select, CREDIT_ROLES));
             this.autosizeAll();
             this.hooks.onRendered(rawJsonString, countEmptyFields(this.state.editedData));
         }
@@ -2895,7 +3711,7 @@
             });
             this.contentElement.addEventListener("input", (event) => {
                 const target = event.target;
-                if (target instanceof HTMLTextAreaElement && target.classList.contains("is-edit")) this.autosizeTextareas(target.closest(".discogs-submitter__results__field")?.querySelectorAll("textarea.is-edit") ?? []);
+                if (target instanceof HTMLTextAreaElement && target.classList.contains("is-edit")) this.autosizeTextareas([target]);
             });
             let width = 0;
             new ResizeObserver(() => {
@@ -2939,7 +3755,7 @@
                 this.state.selectedDescriptions = Array.from(select.selectedOptions).map((option) => option.value);
                 this.render();
             } else if (target.classList.contains("is-edit") && this.state.editedData) {
-                const { value } = target;
+                const value = target instanceof HTMLSelectElement && target.multiple ? Array.from(target.options).filter((option) => option.selected).map((option) => option.value).join(", ") : target.value;
                 const isBlank = target.classList.contains("is-check") && !value.trim();
                 this.updateEditedData(target, isBlank ? "" : value);
                 if (this.isRenderHeld) {
@@ -3042,9 +3858,12 @@
             const entry = this.getNamedEntry(path);
             if (entry && typeof originalValue === "string") this.restoreArtist(entry, originalValue);
             else setValueByPath(this.state.editedData, path, originalValue);
-            const field = element.closest(".discogs-submitter__results__field")?.querySelector(`textarea[data-field="${element.dataset.field}"], [role="combobox"]`);
+            const field = element.closest(".discogs-submitter__results__field")?.querySelector(`.is-edit[data-field="${element.dataset.field}"]`);
             this.render();
-            field?.focus();
+            this.focusField(field);
+        }
+        focusField(field) {
+            (field instanceof HTMLSelectElement ? field.parentElement?.querySelector("[role=\"combobox\"]") : field)?.focus();
         }
         handleAdd(element) {
             if (!this.state.editedData) return;
@@ -3068,7 +3887,7 @@
             this.stopFollowing(arrayPath);
             this.render();
             const entryPath = `${arrayPath}.${collection.length - 1}.`;
-            Array.from(this.contentElement.querySelectorAll("textarea.is-edit")).find((textarea) => resolvePath(textarea).startsWith(entryPath))?.focus();
+            this.focusField(Array.from(this.contentElement.querySelectorAll(".is-edit")).find((field) => resolvePath(field).startsWith(entryPath)));
         }
         handleRemove(element) {
             if (!this.state.editedData) return;
@@ -3716,7 +4535,7 @@
         }
         primeFormatDefaults() {
             this.state.selectedFormat = this.state.currentDigitalStore?.supports.formats[0] || "WAV";
-            this.state.selectedDescriptions = extractFormatFromTitle(this.state.originalData?.title);
+            this.state.selectedDescriptions = extractFormatFromTitle(this.state.originalData?.rawTitle || this.state.originalData?.title);
             this.state.formatText = getDefaultFormatText(this.state.selectedFormat, get24BitFormats(this.state.originalData, this.state.currentDigitalStore?.supports));
             this.state.isFormatTextEdited = false;
         }
@@ -3740,7 +4559,7 @@
             this.status.clearDebugPayload();
             try {
                 await store.beforeParse?.();
-                const data = await store.parse();
+                const data = removeRepeatedGuests(await store.parse());
                 if (parseId !== this.parseId) return;
                 if (data.tracks.length === 0) throw new Error("No release found on the page. Wait until it is loaded and try again.");
                 data.country = DEFAULT_COUNTRY;
@@ -3864,7 +4683,7 @@
     var GLOBAL_CSS = Object.values([
         ".discogs-submitter,.discogs-submitter__inject{text-shadow:none;text-transform:none;font-size:14px;font-weight:400;line-height:1.2;font-family:var(--ds-font-sans)!important;& *,& :after,& :before{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;box-sizing:border-box;text-rendering:optimizelegibility}& a{text-decoration:none}& em{font-style:oblique}& strong{font-weight:700}& [hidden]{display:none!important}}",
         ":root{--ds-font-sans:\"Helvetica Neue\", Helvetica, Arial, sans-serif;--ds-font-monospace:\"SFMono-Regular\", Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace;--ds-gap:20px;--ds-radius:12px;--ds-transition:all .3s ease;--ds-color-primary:19, 134, 99;--ds-color-success:40, 167, 69;--ds-color-error:220, 53, 69;--ds-color-warning:255, 193, 7;--ds-color-info:23, 162, 184;--ds-color-white:255, 255, 255;--ds-color-black:0, 0, 0;--ds-palette-secondary-color:var(--ds-color-black);--ds-palette-primary-color:var(--ds-color-white)}.discogs-submitter.is-dark{--ds-color-error:255, 120, 130;--ds-palette-secondary-color:236, 240, 238;--ds-palette-primary-color:27, 30, 29}",
-        ".discogs-submitter__select,.discogs-submitter__textarea{z-index:1;transition:var(--ds-transition);border-radius:calc(var(--ds-radius) / 4);background:var(--ds-field-background);padding:calc(var(--ds-gap) / 6) calc(var(--ds-gap) / 4);min-width:24px;min-height:24px;color:rgba(var(--ds-palette-secondary-color), 1);font-size:inherit;border:1px solid #0000;font-family:inherit;line-height:normal;display:inline-block;position:relative;&:hover{border-color:rgba(var(--ds-palette-secondary-color), .35)}}.discogs-submitter__textarea{field-sizing:content;resize:none;white-space:pre-wrap;word-break:break-word;width:auto;max-width:100%;&:focus{z-index:2;outline:.1px solid rgba(var(--ds-palette-secondary-color), 1);border-color:rgba(var(--ds-palette-secondary-color), 1);background:rgba(var(--ds-palette-primary-color), 1);color:rgba(var(--ds-palette-secondary-color), 1)}&::placeholder{color:rgba(var(--ds-palette-secondary-color), var(--placeholder-opacity,.62))}}.discogs-submitter__select{--min-width:60px;--max-width:160px;vertical-align:middle;min-width:var(--min-width);max-width:var(--max-width);user-select:none;&.is-open{z-index:2;outline:1px solid rgba(var(--ds-palette-secondary-color), 1);border-color:rgba(var(--ds-palette-secondary-color), 1);background:rgba(var(--ds-palette-primary-color), 1);& .discogs-submitter__select__arrow{transform:rotate(180deg)}& .discogs-submitter__select__list{visibility:visible;opacity:1;transition:opacity .3s,transform .3s,visibility;transform:translateY(6px)scale(1)}}&.is-upward .discogs-submitter__select__list{transform-origin:0 100%;top:auto;bottom:100%;transform:translateY(-10px)scale(.9)}&.is-upward.is-open .discogs-submitter__select__list{transform:translateY(-6px)scale(1)}}.discogs-submitter__select__arrow{transition:var(--ds-transition);fill:currentColor;width:1em;height:1em}.discogs-submitter__select__placeholder{transition:var(--ds-transition);text-overflow:ellipsis;white-space:nowrap;width:100%;overflow:hidden;&:not(.is-selected){color:rgba(var(--ds-palette-secondary-color), .62)}}.discogs-submitter__select__count{white-space:nowrap;font-size:9px}.discogs-submitter__select__label{align-items:center;gap:calc(var(--ds-gap) / 6);z-index:2;flex-wrap:nowrap;display:flex;position:relative}.discogs-submitter__select__list{visibility:hidden;z-index:1;min-width:calc(var(--min-width) + 4px);max-width:calc(var(--max-width) + 4px);-webkit-overflow-scrolling:touch;transform-origin:0 0;opacity:0;outline:1px solid rgba(var(--ds-palette-secondary-color), 1);border:1px solid rgba(var(--ds-palette-secondary-color), 1);border-radius:calc(var(--ds-radius) / 4);background:rgba(var(--ds-palette-primary-color), 1);scrollbar-color:rgba(var(--ds-palette-secondary-color), .5) transparent;scrollbar-width:thin;max-height:200px;color:rgba(var(--ds-palette-secondary-color), 1);scroll-padding-top:2.5em;transition:opacity .3s,transform .3s,visibility .3s;position:absolute;top:100%;left:-2px;overflow-y:auto;transform:translateY(10px)scale(.9)}.discogs-submitter__select__search{z-index:1;border:0;border-bottom:1px solid rgba(var(--ds-palette-secondary-color), 1);background:rgba(var(--ds-palette-primary-color), 1);width:100%;color:rgba(var(--ds-palette-secondary-color), 1);font-size:inherit;outline:none;padding:4px;font-family:inherit;position:sticky;top:0;&::placeholder{color:rgba(var(--ds-palette-secondary-color), .6)}}.discogs-submitter__select__list__item{align-items:center;gap:calc(var(--ds-gap) / 4);transition:var(--ds-transition);cursor:pointer;flex-wrap:nowrap;padding:2px 4px;display:flex;&:not(:last-child){border-bottom:1px solid rgba(var(--ds-palette-secondary-color), .1)}&:hover{background:rgba(var(--ds-palette-secondary-color), .6);color:rgba(var(--ds-palette-primary-color), 1)}&.is-active{outline:1px solid rgba(var(--ds-palette-secondary-color), 1);outline-offset:-1px}&.is-selected{background:rgba(var(--ds-color-primary), 1);color:rgba(var(--ds-palette-primary-color), 1);&:hover{background:rgba(var(--ds-palette-secondary-color), .6);color:rgba(var(--ds-palette-primary-color), 1)}}& .discogs-submitter__checkbox{flex:none}}.discogs-submitter__select.is-icons{background:0 0;border:0;outline:none;min-width:0;max-width:none;padding:0;& .discogs-submitter__select__label{border-radius:100%}& .discogs-submitter__select__list{transform-origin:50% 16px;box-shadow:0 4px 16px rgba(var(--ds-color-black), .25);border-color:rgba(var(--ds-palette-secondary-color), .35);border-radius:17px;outline:none;width:calc(100% + 2px);min-width:0;max-width:none;padding-top:32px;top:-1px;left:-1px;overflow:hidden;transform:scale(.9)}&.is-open .discogs-submitter__select__list{transform:none}& .discogs-submitter__select__options{border-top:1px solid rgba(var(--ds-palette-secondary-color), .2);flex-direction:column;gap:2px;padding:2px;display:flex}& .discogs-submitter__select__list__item{border:0;border-radius:100%;justify-content:center;height:28px;padding:0}}.discogs-submitter__select__list__icon{fill:currentColor;flex:none;width:20px;height:20px}.discogs-submitter__checkbox{transition:var(--ds-transition);fill:currentColor;width:1.15em;height:1.15em}",
+        ".discogs-submitter__select,.discogs-submitter__textarea{z-index:1;transition:var(--ds-transition);border-radius:calc(var(--ds-radius) / 4);background:var(--ds-field-background);padding:calc(var(--ds-gap) / 6) calc(var(--ds-gap) / 4);min-width:24px;min-height:24px;color:rgba(var(--ds-palette-secondary-color), 1);font-size:inherit;border:1px solid #0000;font-family:inherit;line-height:normal;display:inline-block;position:relative;&:hover{border-color:rgba(var(--ds-palette-secondary-color), .35)}}.discogs-submitter__textarea{field-sizing:content;resize:none;white-space:pre-wrap;word-break:break-word;width:auto;max-width:100%;&:focus{z-index:2;outline:.1px solid rgba(var(--ds-palette-secondary-color), 1);border-color:rgba(var(--ds-palette-secondary-color), 1);background:rgba(var(--ds-palette-primary-color), 1);color:rgba(var(--ds-palette-secondary-color), 1)}&::placeholder{color:rgba(var(--ds-palette-secondary-color), var(--placeholder-opacity,.62))}}.discogs-submitter__select{--max-width:160px;vertical-align:middle;max-width:var(--max-width);user-select:none;&.is-open{z-index:2;border-color:rgba(var(--ds-palette-secondary-color), .62);background:rgba(var(--ds-palette-primary-color), 1);& .discogs-submitter__select__arrow{transform:rotate(180deg)}& .discogs-submitter__select__list{opacity:1;display:block;transform:translateY(4px);@starting-style{opacity:0;transform:translateY(0)}}}&.is-upward .discogs-submitter__select__list{top:auto;bottom:100%}&.is-upward.is-open .discogs-submitter__select__list{transform:translateY(-4px)}}.discogs-submitter__select__arrow{transition:var(--ds-transition);fill:currentColor;flex:none;width:.75em;height:.75em}.discogs-submitter__select__placeholder{transition:var(--ds-transition);text-overflow:ellipsis;white-space:nowrap;width:100%;overflow:hidden;&:not(.is-selected){color:rgba(var(--ds-palette-secondary-color), .62)}}.discogs-submitter__select__count{white-space:nowrap;font-size:9px;&:empty{display:none}}.discogs-submitter__select__label{align-items:center;gap:calc(var(--ds-gap) / 6);z-index:2;flex-wrap:nowrap;display:flex;position:relative}.discogs-submitter__select__list{z-index:1;-webkit-overflow-scrolling:touch;opacity:0;width:max-content;min-width:max(140px,100% + 2px);max-width:280px;max-height:240px;transition:opacity .15s ease, transform .15s ease, display .15s allow-discrete;box-shadow:0 6px 20px rgba(var(--ds-color-black), .2);border:1px solid rgba(var(--ds-palette-secondary-color), .18);border-radius:calc(var(--ds-radius) / 2);background:rgba(var(--ds-palette-primary-color), 1);scrollbar-color:rgba(var(--ds-palette-secondary-color), .35) transparent;scrollbar-width:thin;color:rgba(var(--ds-palette-secondary-color), 1);scroll-padding:3em 4px 4px;display:none;position:absolute;top:100%;left:-1px;overflow-y:auto;&:has(>.discogs-submitter__select__search){width:240px}}.discogs-submitter__select__options{padding:4px}.discogs-submitter__select__search{z-index:1;border:0;border-bottom:1px solid rgba(var(--ds-palette-secondary-color), .12);background:rgba(var(--ds-palette-primary-color), 1);width:100%;color:rgba(var(--ds-palette-secondary-color), 1);font-size:inherit;outline:none;padding:8px 12px;font-family:inherit;position:sticky;top:0;&::placeholder{color:rgba(var(--ds-palette-secondary-color), .6)}}.discogs-submitter__select__list__item{align-items:center;gap:calc(var(--ds-gap) / 4);cursor:pointer;border-radius:calc(var(--ds-radius) / 3);flex-wrap:nowrap;padding:4px 8px;display:flex;&:is(:hover,.is-active){background:rgba(var(--ds-palette-secondary-color), .08)}&.is-active{outline:1px solid rgba(var(--ds-palette-secondary-color), .62);outline-offset:-1px}&.is-selected{background:rgba(var(--ds-color-primary), .16);&:hover{background:rgba(var(--ds-color-primary), .26)}}& .discogs-submitter__checkbox{flex:none}}.discogs-submitter__select.is-icons{background:0 0;border:0;outline:none;min-width:0;max-width:none;padding:0;& .discogs-submitter__select__label{border-radius:100%}& .discogs-submitter__select__list{transform-origin:50% 16px;box-shadow:0 4px 16px rgba(var(--ds-color-black), .25);border-color:rgba(var(--ds-palette-secondary-color), .35);border-radius:17px;width:calc(100% + 2px);min-width:0;max-width:none;padding-top:32px;transition-duration:.3s;top:-1px;left:-1px;overflow:hidden;transform:scale(.9)}&.is-open .discogs-submitter__select__list{transform:none;@starting-style{transform:scale(.9)}}& .discogs-submitter__select__options{border-top:1px solid rgba(var(--ds-palette-secondary-color), .2);flex-direction:column;gap:2px;padding:2px;display:flex}& .discogs-submitter__select__list__item{transition:var(--ds-transition);border-radius:100%;justify-content:center;height:28px;padding:0;&.is-active{outline-color:rgba(var(--ds-palette-secondary-color), 1);background:0 0}&.is-selected{background:rgba(var(--ds-color-primary), 1);color:rgba(var(--ds-palette-primary-color), 1)}&:hover{background:rgba(var(--ds-palette-secondary-color), .6);color:rgba(var(--ds-palette-primary-color), 1)}}}.discogs-submitter__select__list__icon{fill:currentColor;flex:none;width:20px;height:20px}.discogs-submitter__checkbox{transition:var(--ds-transition);fill:currentColor;width:1.15em;height:1.15em}",
         ".discogs-submitter__button{--size:18px;transition:var(--ds-transition);cursor:pointer;border-radius:calc(var(--ds-radius) / 4);background:rgba(var(--ds-palette-secondary-color), .1);padding:calc(var(--ds-gap) / 4);height:var(--size);color:currentColor;user-select:none;text-align:center;justify-content:center;align-items:center;font-size:8px;font-weight:700;display:inline-flex;&.is-icon{fill:currentColor;width:var(--size);border-radius:100%;padding:0;&:hover{background:rgba(var(--ds-palette-secondary-color), 1);color:rgba(var(--ds-palette-primary-color), 1)}}&.is-full{width:100%;display:flex}&.is-large{--size:32px;font-size:16px;&:not(.is-icon){border-radius:calc(var(--ds-radius) / 2);padding:0 calc(var(--ds-gap) / 2)}}&.is-primary{background:rgba(var(--ds-color-primary), 1);color:rgba(var(--ds-color-white), 1);&:hover{outline:2px solid rgba(var(--ds-palette-secondary-color), 1);outline-offset:2px;background:rgba(var(--ds-palette-secondary-color), 1);color:rgba(var(--ds-palette-primary-color), 1)}}&.is-danger{background:rgba(var(--ds-palette-secondary-color), .08);&:hover{background:rgba(var(--ds-color-error), .15);color:rgba(var(--ds-color-error), 1)}}}"
     ]).join("\n");
     var GLOBAL_STYLES_ID = `${USERSCRIPT.ID}-styles`;
