@@ -69,7 +69,7 @@ export function resolveFormatText(format: string | null, formatText = ''): strin
  * Extracts Discogs format descriptions from a release title based on configurable keywords.
  * Handles variations like "(EP)", "Album Title EP", or "Album Title (2019, EP, Remastered)".
  *
- * @param title - The release title to scan.
+ * @param title - The release title to scan, before its cleaning.
  * @returns Array of unique Discogs format descriptions.
  *
  * @example
@@ -85,13 +85,13 @@ export function extractFormatFromTitle(title: string | null | undefined): string
   const detectedFormats = new Set<string>();
 
   for (const [description, keywords] of Object.entries(TITLE_FORMAT)) {
-    if (keywords.length === 0) {
+    if (Array.isArray(keywords) && keywords.length === 0) {
       continue;
     }
 
-    const escapedKeywords = keywords.map(keyword => escapeRegExp(keyword));
-    const pattern = `\\b(?:${escapedKeywords.join('|')})\\b`;
-    const regex = new RegExp(pattern, 'i');
+    const regex = Array.isArray(keywords)
+      ? new RegExp(`\\b(?:${keywords.map(keyword => escapeRegExp(keyword)).join('|')})\\b`, 'i')
+      : keywords;
 
     if (regex.test(title)) {
       detectedFormats.add(description);

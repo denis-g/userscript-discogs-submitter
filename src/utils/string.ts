@@ -1,4 +1,4 @@
-import { UPPERCASE_WORDS } from '@/config';
+import { AMBIGUOUS_UPPERCASE_WORDS, COUNTRY_CODES, ROMAN_NUMERAL_PATTERN, UPPERCASE_WORDS, WORK_NUMBER_PATTERN } from '@/config';
 
 /**
  * Zero-width and invisible formatting characters that carry no visible content but survive a
@@ -86,7 +86,7 @@ export function capitalizeString(text: string | null | undefined): string {
 
   return text
     .trim()
-    .replace(/[’`´]/g, '\'')
+    .replace(/[‘’‛ʼ`´]/g, '\'')
     .replace(/\(\s+/g, '(')
     .replace(/\s+\)/g, ')')
     .split(/(\s+|(?=\/)|(?<=\/))/)
@@ -111,9 +111,9 @@ export function capitalizeString(text: string | null | undefined): string {
       const core = match[2];
       const suffix = match[3];
 
-      // An acronym with dots, e.g. "U.S.A."
-      if (/^[A-Z](?:\.[A-Z])+\.?$/i.test(core + suffix)) {
-        return prefix + (core + suffix).toUpperCase();
+      // An acronym with dots, e.g. "U.S.A.": the last dot is in the suffix, also in "[V.I.P.]"
+      if (/^[A-Z](?:\.[A-Z])+$/i.test(core)) {
+        return prefix + core.toUpperCase() + suffix;
       }
 
       const upperCoreNoDots = core.toUpperCase().replace(/\./g, '');
@@ -138,8 +138,16 @@ export function capitalizeString(text: string | null | undefined): string {
         }
       }
 
-      if (UPPERCASE_WORDS.has(upperCoreNoDots)) {
+      // Each part of a range counts: "XX-XXI"
+      if (upperCoreNoDots.split(/[-–—]/).every(part => UPPERCASE_WORDS.has(part) || ROMAN_NUMERAL_PATTERN.test(part) || WORK_NUMBER_PATTERN.test(part))) {
         return prefix + upperCoreNoDots + suffix;
+      }
+
+      // Capitals tell an abbreviation from a word only when the rest of the text is not in capitals
+      const isCountryCode = COUNTRY_CODES.has(core) && prefix.endsWith('(') && suffix.startsWith(')');
+
+      if ((isCountryCode || AMBIGUOUS_UPPERCASE_WORDS.has(core)) && (words.length === 1 || /\p{Ll}/u.test(text))) {
+        return word;
       }
 
       const hasUppercaseAfterFirst = /[^\p{L}\p{N}]*[\p{L}\p{N}].*\p{Lu}/u.test(core);
@@ -152,6 +160,25 @@ export function capitalizeString(text: string | null | undefined): string {
       return prefix + core.charAt(0).toUpperCase() + core.slice(1).toLowerCase() + suffix;
     })
     .join('');
+}
+
+/**
+ * Capitalizes the name of an artist. A store puts the country behind it in capitals, which say the same after
+ * a name in capitals; in a title they may be a word: "TRACK TITLE (IT)".
+ *
+ * @param name - The name to capitalize.
+ * @returns The capitalized name with the country code as the store writes it.
+ *
+ * @example
+ * ```typescript
+ * console.log(capitalizeName('ARTIST NAME (FR)')); // 'Artist Name (FR)'
+ * ```
+ */
+export function capitalizeName(name: string | null | undefined): string {
+  const country = name?.match(/\(([A-Z]{2})\)\s*$/)?.[1];
+  const capitalizedName = capitalizeString(name);
+
+  return country && COUNTRY_CODES.has(country) ? capitalizedName.replace(/\([a-z]{2}\)$/i, `(${country})`) : capitalizedName;
 }
 
 /**

@@ -60,6 +60,13 @@ describe('regex utilities', () => {
       expect('Artist One x Artist Two'.split(regex).map(segment => segment.trim())).toContain('x');
       expect('ArtistxArtist'.split(regex).map(segment => segment.trim())).not.toContain('x');
     });
+
+    it('splits at "x" in front of a name that starts like another joiner', () => {
+      const regex = buildJoinerPattern(['And', 'x']);
+
+      expect('Artist One x Andy Name'.split(regex)).toEqual(['Artist One', ' x', ' Andy Name']);
+      expect('Artist One x and Artist Two'.split(regex)).toEqual(['Artist One x', ' and', ' Artist Two']);
+    });
   });
 
   describe('buildOxfordPattern', () => {

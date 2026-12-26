@@ -1,12 +1,14 @@
-import type { ArtistCredit, TrackData } from '@/types';
-import { ARTIST_CREDIT_ROLES, ARTIST_JOINERS, COMBINED_CREDIT_PATTERN, COMBINED_ROLE_PATTERN, CREDIT_PATTERN, joinerPattern, NEXT_CREDIT_PATTERN, OPEN_COMBINED_CREDIT_PATTERN, oxfordPattern, REMIX_ROLE_PATTERN, STUDIO_ROLE_PATTERN, VARIOUS_ARTIST_NAME, VARIOUS_ARTISTS, VERSION_END_PATTERN } from '@/config';
+import type { ArtistCredit, ReleaseData, TrackData } from '@/types';
+import { ALIAS_JOINER_PATTERN, ARTIST_CREDIT_ROLES, ARTIST_JOINERS, BRACKETED_ALIAS_PATTERN, COMBINED_CREDIT_PATTERN, COMBINED_ROLE_PATTERN, CREDIT_PATTERN, joinerPattern, MIN_VARIOUS_ARTISTS, NEXT_CREDIT_PATTERN, OPEN_COMBINED_CREDIT_PATTERN, oxfordPattern, PRESENTER_JOINER_PATTERN, REMIX_ROLE_PATTERN, SHORT_FEAT_PATTERN, STUDIO_ROLE_PATTERN, VARIOUS_ARTIST_NAME, VARIOUS_ARTISTS, VERSION_END_PATTERN } from '@/config';
 import { escapeRegExp } from '@/utils/regex';
-import { capitalizeString, cleanString } from '@/utils/string';
+import { capitalizeName, cleanString } from '@/utils/string';
 
 /** The longest phrase, in characters, that can be an artist credit. */
 const MAX_CREDIT_LENGTH = 150;
 /** The most words one name of a credit can have. */
 const MAX_NAME_WORDS = 5;
+/** A guest of two or three words and a band of up to five: "Artist Name of Long Band Name". An article starts prose. */
+const MEMBER_OF_BAND_PATTERN = /^(?!(?:the|an?)\s)\S+(?:\s+\S+){1,2}\s+of\s+\S+(?:\s+\S+){0,4}$/i;
 /** The most artists a release lists by name before it becomes a "Various" one. */
 const MAX_RELEASE_ARTISTS = 5;
 /** Promotional words that disqualify a captured phrase from being treated as an artist credit. */
@@ -19,6 +21,7 @@ const NAME_PREFIXES = new Set(['mr', 'mrs', 'dr', 'st', 'vs', 'feat', 'ft', 'pro
  * descriptive text (prose).
  *
  * @param text - The string to check.
+ * @param canNameBand - Whether a name may be longer when it ends with a band: "Artist Name of Long Band Name".
  * @returns True if it looks like an artist name, false for prose (e.g. "Includes digital bonus tracks").
  *
  * @example
@@ -27,7 +30,7 @@ const NAME_PREFIXES = new Set(['mr', 'mrs', 'dr', 'st', 'vs', 'feat', 'ft', 'pro
  * console.log(isValidCreditPhrase('This album was recorded in 1999')); // false
  * ```
  */
-function isValidCreditPhrase(text: string): boolean {
+export function isValidCreditPhrase(text: string, canNameBand = false): boolean {
   if (!text || text.length > MAX_CREDIT_LENGTH) {
     return false;
   }
@@ -39,6 +42,10 @@ function isValidCreditPhrase(text: string): boolean {
   const blocks = text.split(joinerPattern).filter(Boolean);
   const hasLongSentence = blocks.some((block) => {
     const cleanBlock = block.trim().replace(/[.,;!"'()[\]{}<>:]/g, '');
+
+    if (canNameBand && MEMBER_OF_BAND_PATTERN.test(cleanBlock)) {
+      return false;
+    }
 
     return cleanBlock.split(/\s+/).filter(Boolean).length > MAX_NAME_WORDS;
   });
@@ -102,9 +109,10 @@ function getCombinedRoles(roles: string): string[] {
  * Gives each role of a combined credit its own brackets, so every role is credited.
  *
  * @param text - The text to split the credits in.
+ * @param cleanNames - Cleans the text after "by".
  * @returns The text with `(Written by Artist) (Produced by Artist)` for `(Written & Produced by Artist)`.
  */
-function separateCombinedRoles(text: string): string {
+function separateCombinedRoles(text: string, cleanNames: (names: string) => string): string {
   const separatedText = splitCredits(
     text.replace(/([([])([^()[\]]+)([)\]])/g, (_group, opening: string, content: string, closing: string) => {
       const [firstPart, ...credits] = splitCredits(content);
@@ -124,8 +132,9 @@ function separateCombinedRoles(text: string): string {
     return creditRoles.map(role => `${opening}${role} By${names}${closing}`).join(' ');
   });
 
-  return bracketedText.replace(OPEN_COMBINED_CREDIT_PATTERN, (credit: string, roles: string, names: string) => {
+  return bracketedText.replace(OPEN_COMBINED_CREDIT_PATTERN, (credit: string, roles: string, rawNames: string) => {
     const creditRoles = getCombinedRoles(roles);
+    const names = cleanNames(rawNames);
 
     if (creditRoles.every(role => REMIX_ROLE_PATTERN.test(role)) || !isValidCreditPhrase(names)) {
       return credit;
@@ -136,7 +145,26 @@ function separateCombinedRoles(text: string): string {
 }
 
 /**
+ * Leaves out the other names of an artist: Discogs credits the one in front of "aka".
+ *
+ * @param parts - A text split by `joinerPattern`: the names at even places, the joiners between them.
+ * @returns The parts without "aka" and the name after it.
+ *
+ * @example
+ * ```typescript
+ * removeAliases(['Artist One', ' aka', ' Artist Two', ' &', ' Artist Three']); // ['Artist One', ' &', ' Artist Three']
+ * ```
+ */
+export function removeAliases(parts: string[]): string[] {
+  const isAlias = (index: number) => index % 2 === 0 && ALIAS_JOINER_PATTERN.test(parts[index - 1]?.trim() ?? '');
+
+  // The joiner "aka" stands right in front of the alias
+  return parts.filter((_part, index) => !isAlias(index) && !isAlias(index + 1));
+}
+
+/**
  * Parses a string containing one or more artists separated by joiners (e.g. ",", "&", "vs").
+ * An artist who presents another one also gets the role "Presenter".
  *
  * @param artistString - Raw string to parse.
  * @param extraArtists - Optional array to collect any side-effect credits found.
@@ -155,13 +183,16 @@ export function parseArtists(artistString: string | null | undefined, extraArtis
     return [];
   }
 
-  let processedString = artistString.replace(oxfordPattern, ' $1 ');
+  let processedString = artistString
+    .replace(SHORT_FEAT_PATTERN, 'feat. ')
+    .replace(BRACKETED_ALIAS_PATTERN, '')
+    .replace(oxfordPattern, ' $1 ');
 
   if (extraArtists) {
     processedString = extractExtraArtists(processedString, extraArtists);
   }
 
-  const parts = processedString.split(joinerPattern);
+  const parts = removeAliases(processedString.split(joinerPattern));
   const artists: ArtistCredit[] = [];
 
   for (let index = 0; index < parts.length; index += 2) {
@@ -175,6 +206,12 @@ export function parseArtists(artistString: string | null | undefined, extraArtis
         const originalJoin = join && ARTIST_JOINERS.find(joiner => joiner.toLowerCase() === join.trim().toLowerCase());
 
         artists.push({ name, join: originalJoin || join || ',' });
+
+        if (extraArtists && join && PRESENTER_JOINER_PATTERN.test(join.trim())) {
+          const presenters = artists.filter(artist => !extraArtists.some(existing => existing.name === artist.name && existing.role === 'Presenter'));
+
+          extraArtists.push(...presenters.map(presenter => ({ name: presenter.name, role: 'Presenter' })));
+        }
       }
     }
   }
@@ -189,6 +226,7 @@ export function parseArtists(artistString: string | null | undefined, extraArtis
  * @param text - The text to scan.
  * @param extraArtists - Mutated array where found credits are stored.
  * @param preserveRoles - List of roles that stay in the text (e.g. "Remix" often stays in a title).
+ * @param cleanNames - Cleans the names of a credit before they are checked; an empty result is no credit.
  * @returns Cleaned text with credits removed (unless preserved).
  *
  * @example
@@ -199,12 +237,12 @@ export function parseArtists(artistString: string | null | undefined, extraArtis
  * // extra: [{ name: 'Artist One', role: 'Remix' }]
  * ```
  */
-export function extractExtraArtists(text: string, extraArtists: ArtistCredit[], preserveRoles: string[] = []): string {
+export function extractExtraArtists(text: string, extraArtists: ArtistCredit[], preserveRoles: string[] = [], cleanNames = (names: string): string => names): string {
   if (!text) {
     return '';
   }
 
-  let processedText = separateCombinedRoles(text);
+  let processedText = separateCombinedRoles(text, cleanNames);
 
   for (const [role, patterns] of Object.entries(ARTIST_CREDIT_ROLES)) {
     for (const pattern of patterns) {
@@ -235,7 +273,10 @@ export function extractExtraArtists(text: string, extraArtists: ArtistCredit[], 
           cleanCapture = validName;
         }
 
-        if (isValidCreditPhrase(cleanCapture)) {
+        cleanCapture = cleanNames(cleanCapture);
+
+        // Only a guest in the brackets of a title: a line of the description is prose more often
+        if (isValidCreditPhrase(cleanCapture, role === 'Featuring' && /^[([]/.test(fullMatch))) {
           const items = parseArtists(cleanCapture, extraArtists);
 
           items.forEach((artist) => {
@@ -274,7 +315,7 @@ function normalizeArtistName(rawName: string, extraArtists: ArtistCredit[] | nul
     name = extractExtraArtists(name, extraArtists);
   }
 
-  return capitalizeString(name);
+  return capitalizeName(name);
 }
 
 /**
@@ -379,6 +420,99 @@ export function removeReleaseGuests(artists: ArtistCredit[], tracks: TrackData[]
 }
 
 /**
+ * Reduces a name to the form in which two spellings of it are equal.
+ *
+ * @param name - The name of an artist.
+ * @returns The lowercased name; stores write "é" as one character or as two.
+ */
+function toNameKey(name: string): string {
+  return name.trim().normalize('NFC').toLowerCase();
+}
+
+/**
+ * Credits a guest once. A featured artist of a track is not its main artist too, and the release does not repeat
+ * a "Featuring" of its tracks: Discogs does not allow the same credit in both places.
+ *
+ * @param release - The parsed release.
+ * @returns A copy of the release without the repeated guests.
+ *
+ * @example
+ * ```typescript
+ * // The track has the artists "Artist One" and "Artist Two" and the credit "Featuring: Artist Two"
+ * removeRepeatedGuests(release).tracks[0].artists; // [{ name: 'Artist One', join: ',' }]
+ * ```
+ */
+export function removeRepeatedGuests<Release extends Pick<ReleaseData, 'tracks' | 'extraartists'>>(release: Release): Release {
+  const getGuests = (credits: ArtistCredit[]) => new Set(credits.filter(({ role }) => role === 'Featuring').map(({ name }) => toNameKey(name)));
+  const tracks = release.tracks.map((track) => {
+    const guests = getGuests(track.extraartists);
+    const others = track.artists.filter(({ name }) => !guests.has(toNameKey(name)));
+
+    if (others.length === track.artists.length) {
+      return track;
+    }
+
+    if (others.length > 0) {
+      return { ...track, artists: closeArtistList(others) };
+    }
+
+    // Nobody else performs the track, so the credit is the wrong one
+    const performers = new Set(track.artists.map(({ name }) => toNameKey(name)));
+
+    return { ...track, extraartists: track.extraartists.filter(({ name, role }) => role !== 'Featuring' || !performers.has(toNameKey(name))) };
+  });
+  const trackNames = new Set(tracks.flatMap(track => [...getGuests(track.extraartists), ...track.artists.map(({ name }) => toNameKey(name))]));
+
+  return {
+    ...release,
+    tracks,
+    extraartists: release.extraartists.filter(({ name, role }) => role !== 'Featuring' || !trackNames.has(toNameKey(name))),
+  };
+}
+
+/**
+ * Builds the initials of a name: "The Long Artist Name" is also known as "LAN".
+ *
+ * @param name - The name of an artist.
+ * @returns The lowercased initials without the article, or an empty string when there are fewer than three.
+ */
+function getInitials(name: string): string {
+  const words = toNameKey(name).split(/\s+/).filter(word => word !== 'the');
+
+  return words.length > 2 ? words.map(word => word[0]).join('') : '';
+}
+
+/**
+ * Names a compilation "Various" when the store shows its label or curator as the artist: many artists perform
+ * the tracks, and the artist of the release neither performs nor remixes any of them.
+ *
+ * @param artists - The artists of the release.
+ * @param tracks - The parsed tracks.
+ * @returns "Various", or the same list when the artists take part in the release.
+ *
+ * @example
+ * ```typescript
+ * replaceCompilationArtist([{ name: 'Label Name', join: ',' }], tracks); // [{ name: 'Various', join: ',' }]
+ * ```
+ */
+export function replaceCompilationArtist(artists: ArtistCredit[], tracks: TrackData[]): ArtistCredit[] {
+  const releaseNames = new Set(artists.flatMap(({ name }) => [toNameKey(name), getInitials(name)]));
+  const performers = new Set(tracks.map(track => toNameKey(track.artists[0]?.name ?? '')).filter(Boolean));
+  const isOwnTrack = (track: TrackData) => {
+    const versions = track.title.match(/[([][^()[\]]*[)\]]/g) ?? [];
+
+    return track.artists.some(({ name }) => releaseNames.has(toNameKey(name)))
+      || versions.some(version => artists.some(({ name }) => hasName(version, name)));
+  };
+
+  if (performers.size < MIN_VARIOUS_ARTISTS || tracks.some(isOwnTrack)) {
+    return artists;
+  }
+
+  return [{ name: VARIOUS_ARTIST_NAME, join: ',' }];
+}
+
+/**
  * Gives the last artist the default joiner: the artist it led to may be gone.
  *
  * @param artists - The artists left in the list.
@@ -450,6 +584,21 @@ export function normalizeMainArtists(rawArtists: string | string[] | null | unde
 }
 
 /**
+ * Splits the role of a credit into the single roles it names.
+ *
+ * @param role - The role, with several ones separated by a comma.
+ * @returns The single roles, none for an empty role.
+ *
+ * @example
+ * ```typescript
+ * splitRoles('Written-By, Producer'); // ['Written-By', 'Producer']
+ * ```
+ */
+export function splitRoles(role: string | undefined): string[] {
+  return (role ?? '').split(',').map(name => name.trim()).filter(Boolean);
+}
+
+/**
  * Merges multiple credits for the same artist into a single entry with combined roles.
  *
  * @param artists - List of potentially duplicate artist credits.
@@ -486,7 +635,7 @@ export function groupExtraArtists(artists: ArtistCredit[]): ArtistCredit[] {
       roleGroups.set(normalizedName, new Set());
     }
 
-    roleGroups.get(normalizedName)!.add(artist.role.trim());
+    splitRoles(artist.role).forEach(role => roleGroups.get(normalizedName)!.add(role));
   });
 
   return Array.from(nameKeys.entries()).map(([key, name]) => {

@@ -1,12 +1,18 @@
 import type { ArtistCredit } from '@/types';
 import { describe, expect, it } from 'vitest';
-import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '../titles';
+import { isBonusTrack, normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '../titles';
 
 describe('normalizeAlbumTitle', () => {
   it.each([
     ['Album Title (Artist One Remix)', 'Album Title (Artist One Remix)', []],
     ['Album Title (feat. Artist One) (Artist Two Remix)', 'Album Title (Artist Two Remix)', [{ name: 'Artist One', role: 'Featuring' }]],
     ['Album Title (Compiled by Artist One)', 'Album Title', [{ name: 'Artist One', role: 'Compiled By' }]],
+    ['Album Title (Mixed by Artist One)', 'Album Title', [{ name: 'Artist One', role: 'DJ Mix' }]],
+    ['Album Title [Mix by Artist One]', 'Album Title', [{ name: 'Artist One', role: 'DJ Mix' }]],
+    ['Album Title (Compiled & Mixed by Artist One)', 'Album Title', [{ name: 'Artist One', role: 'DJ Mix' }, { name: 'Artist One', role: 'Compiled By' }]],
+    ['Album Title (Mixed and Compiled by Artist One)', 'Album Title', [{ name: 'Artist One', role: 'DJ Mix' }, { name: 'Artist One', role: 'Compiled By' }]],
+    // Next to "mastered" it is the work of an engineer
+    ['Album Title (Mixed & Mastered by Artist One)', 'Album Title', [{ name: 'Artist One', role: 'Mastered By' }]],
   ])('leaves the remixer to the track and keeps the other credits: %s', (rawTitle, title, credits) => {
     const extra: ArtistCredit[] = [];
 
@@ -20,6 +26,14 @@ describe('normalizeAlbumTitle', () => {
     normalizeAlbumTitle('Album Title (feat. Artist One)', extra);
 
     expect(extra).toEqual([{ name: 'Artist One', role: 'Featuring' }, { name: 'Artist Two', role: 'Remix' }]);
+  });
+
+  it('does not credit the DJ of a mix as its engineer too', () => {
+    const extra = [{ name: 'Artist One', role: 'Mixed By' }, { name: 'Artist Two', role: 'Mixed By' }];
+
+    normalizeAlbumTitle('Album Title (Mixed by Artist One)', extra);
+
+    expect(extra).toEqual([{ name: 'Artist Two', role: 'Mixed By' }, { name: 'Artist One', role: 'DJ Mix' }]);
   });
 });
 
@@ -35,6 +49,58 @@ describe('normalizeTitle', () => {
     expect(normalizeTitle('Track Title [123BPM]')).toBe('Track Title');
   });
 
+  it.each([
+    // In front of a version the BPM is its name
+    ['Track Title(175 bpm mix)', 'Track Title (175 BPM Mix)', []],
+    ['Track Title (175 BPM Remix)', 'Track Title (175 BPM Remix)', []],
+    ['Track Title (Artist One 175 BPM Remix)', 'Track Title (Artist One 175 BPM Remix)', ['Artist One']],
+    // Anywhere else only the BPM goes, the brackets and the spaces stay
+    ['Track Title (Extended Mix 128 bpm)', 'Track Title (Extended Mix)', []],
+    ['Track Title (Extended Mix - 128 bpm)', 'Track Title (Extended Mix)', []],
+    ['Track Title (128 bpm, Extended Mix)', 'Track Title (Extended Mix)', []],
+    ['Track Title 128 bpm (Club Mix)', 'Track Title (Club Mix)', []],
+    ['128 bpm - Track Title', 'Track Title', []],
+  ])('does not break the title around the BPM: %s', (rawTitle, title, remixers) => {
+    const extra: ArtistCredit[] = [];
+
+    expect(normalizeTitle(rawTitle, extra)).toBe(title);
+    expect(extra).toEqual(remixers.map(name => ({ name, role: 'Remix' })));
+  });
+
+  it('capitalizes the first word of a bracket without a space in front of it', () => {
+    expect(normalizeTitle('track title(extended mix)')).toBe('Track Title (Extended Mix)');
+  });
+
+  it('leaves an optional ending in brackets to its word', () => {
+    expect(normalizeTitle('track(s) title(e) (Live)')).toBe('Track(s) Title(e) (Live)');
+    expect(normalizeTitle('Track Title(VIP)')).toBe('Track Title (VIP)');
+  });
+
+  it('leaves no space where a term was cut out of a bracket', () => {
+    expect(normalizeTitle('Track Title (Acoustic Version [Explicit])', [])).toBe('Track Title (Acoustic Version)');
+    expect(normalizeTitle('Track Title (Artist One , Artist Two Remix)', [])).toBe('Track Title (Artist One, Artist Two Remix)');
+  });
+
+  it.each([
+    ['Track Title (Single Remix)', []],
+    ['Track Title (Artist One Single Remix)', [{ name: 'Artist One', role: 'Remix' }]],
+  ])('knows the kind of a remix from its remixer: %s', (rawTitle, credits) => {
+    const extra: ArtistCredit[] = [];
+
+    expect(normalizeTitle(rawTitle, extra)).toBe(rawTitle);
+    expect(extra).toEqual(credits);
+  });
+
+  it.each([
+    ['Track Title (feat. Artist One of Long Band Name)', 'Track Title', ['Artist One Of Long Band Name']],
+    ['Track Title (feat. the sound of the old town)', 'Track Title (Feat. The Sound Of The Old Town)', []],
+  ])('credits a guest named with a band, but no prose: %s', (rawTitle, title, guests) => {
+    const extra: ArtistCredit[] = [];
+
+    expect(normalizeTitle(rawTitle, extra)).toBe(title);
+    expect(extra).toEqual(guests.map(name => ({ name, role: 'Featuring' })));
+  });
+
   it('standardizes capitalization and extra spaces', () => {
     expect(normalizeTitle('  Track   Title  ')).toBe('Track Title');
   });
@@ -47,8 +113,40 @@ describe('normalizeTitle', () => {
   });
 });
 
+describe('isBonusTrack', () => {
+  it.each([
+    'Track Title (Bonus Track)',
+    'Track Title [Digital Bonus]',
+    'Track Title - Bonus Track',
+    // Another term after the mark is cut first
+    'Track Title - Bonus Track [Explicit]',
+    'Bonus: Track Title',
+    'Bonus Track - Track Title',
+  ])('knows the track whose mark leaves the title: %s', (rawTitle) => {
+    expect(isBonusTrack(rawTitle)).toBe(true);
+    expect(normalizeTitle(rawTitle)).toBe('Track Title');
+  });
+
+  it.each([
+    ['Bonus', 'Bonus'],
+    ['Bonus Beats', 'Bonus Beats'],
+    ['Track Title (Bonus Beats)', 'Track Title (Bonus Beats)'],
+    ['Bonus - Track Title', 'Bonus - Track Title'],
+    ['Track Title (Explicit)', 'Track Title'],
+  ])('does not take another title for a bonus track: %s', (rawTitle, title) => {
+    expect(isBonusTrack(rawTitle)).toBe(false);
+    expect(normalizeTitle(rawTitle)).toBe(title);
+  });
+});
+
 describe('splitArtistTitle', () => {
   const defaultArtists = [{ name: 'Test Artist', join: ',' }];
+
+  it('tells a bonus track, with an artist in the title and without', () => {
+    expect(splitArtistTitle('Artist Name - Track Title (Bonus Track)', defaultArtists, [])).toMatchObject({ title: 'Track Title', isBonus: true });
+    expect(splitArtistTitle('Track Title (Bonus Track)', defaultArtists, [])).toMatchObject({ title: 'Track Title', isBonus: true });
+    expect(splitArtistTitle('Artist Name - Track Title', defaultArtists, []).isBonus).toBe(false);
+  });
 
   it('splits artist and title by hyphen', () => {
     const result = splitArtistTitle('Artist Name - Track Title', defaultArtists, []);
@@ -142,6 +240,19 @@ describe('splitArtistTitle', () => {
     expect(result.artists).toEqual([{ name: 'Artist One', join: ',' }]);
     expect(result.title).toBe('Title');
     expect(extraArtists).toEqual([{ name: 'Artist Two', role: 'Featuring' }]);
+  });
+
+  it.each([
+    ['Track Title f. Artist Two', 'Track Title', ['Artist Two']],
+    ['Track Title (f. Artist Two) [Interlude]', 'Track Title [Interlude]', ['Artist Two']],
+    ['Artist One f. Artist Two - Track Title', 'Track Title', ['Artist Two']],
+    ['Track Title F. Name', 'Track Title F. Name', []],
+    ['track f. title', 'Track F. Title', []],
+  ])('reads a lowercase "f." in front of a name as "feat.": %s', (rawTitle, title, guests) => {
+    const extraArtists: ArtistCredit[] = [];
+
+    expect(splitArtistTitle(rawTitle, [], extraArtists).title).toBe(title);
+    expect(extraArtists).toEqual(guests.map(name => ({ name, role: 'Featuring' })));
   });
 
   it.each([
@@ -242,8 +353,8 @@ describe('normalizeTitle with Credits', () => {
     ['Track Title (Written & Produced: Artist Name)', 'Track Title', ['Producer', 'Written-By']],
     ['Track Title (Written, Produced & Mastered by Artist Name)', 'Track Title', ['Producer', 'Written-By', 'Mastered By']],
     ['Track Title (Remixed & Produced by Artist Name)', 'Track Title (Remixed By Artist Name)', ['Remix', 'Producer']],
-    // Next to another role a plain "mixed" is the work of an engineer or a DJ, not a remix
-    ['Album Title (Compiled and Mixed by Artist Name)', 'Album Title', ['Compiled By']],
+    // Next to another role a plain "mixed" is the work of an engineer, not a remix
+    ['Track Title (Produced and Mixed by Artist Name)', 'Track Title', ['Producer']],
   ])('credits every role of a combined credit in brackets: %s', (rawTitle, title, roles) => {
     const extra: ArtistCredit[] = [];
 

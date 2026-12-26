@@ -6,3 +6,6 @@ export const DISTRIBUTORS = [
   'DistroKid',
   'SoundCloud Direct',
 ];
+
+/** The label DistroKid gives to an artist without one: "1234567 Records DK". */
+export const DISTRIBUTOR_LABEL_PATTERN = /^\d+ records dk$/i;

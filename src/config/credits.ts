@@ -2,8 +2,8 @@ import { buildCreditRegexes } from '@/utils/regex';
 
 /** Goes after a role keyword and rejects only "Mix Tape": it is a format, not a mix by "Tape". */
 const NOT_TAPE = '(?<!(?<!re-)\\bmix(?=(?:\\s+|-)tape\\b))';
-/** Words in front of "Remix" that name its kind, not the remixer: `(Club Remix)`, `(Artist Dub Remix)`. */
-const REMIX_KIND = '(?:vip|extended|instrumental|club|radio|dub|dnb|short|bonus)';
+/** Words in front of "Remix" that name its kind, not the remixer: `(Club Remix)`, `(Artist 175 BPM Remix)`. */
+const REMIX_KIND = '(?:vip|extended|instrumental|club|radio|single|dub|dnb|short|bonus|\\d{2,3}\\s*bpm)';
 /** Keywords of a remix credit. */
 const REMIX_KEYWORDS = ['remix', 'rmx', 'remixed', 'mix', 'mixed', 're-mix', 're-mixed', 'version', 'edit', 'edited', 're-edit', 're-edited', 'rework', 'reworked', 'rebuild', 'rebuilt'];
 /** Template of a credit in brackets that starts with the role: `(Remix by Artist)`, `[Mastered: Artist]`. */
@@ -42,8 +42,8 @@ const CREDIT_NAMES = '((?:[^()[\\]]|\\([^()]*\\)|\\[[^[\\]]*\\]|[([])+?)';
  */
 const GLOBAL_CREDIT_REGEX: string[] = [
   createBracketedCredit(),
-  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
-  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
+  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|\\b[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
+  `(?:\\s+|^)(?:\\w+\\s+(?:and|&)\\s+)?{{p}}(?:\\s+(?:and|&)\\s+\\w+)?\\b${NOT_TAPE}\\s*[:-]\\s*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|\\b[A-Z][a-z]+:(?=\\s*\\S)|,|$))`,
   `(?:\\s+|^){{p}}(?:\\s+\\w+)*\\s+by\\b\\s*[:\\s-]*${CREDIT_NAMES}(?=\\s*(?:[)\\]]|\\/|;|,|$))`,
 ];
 
@@ -81,8 +81,58 @@ export const VERSION_END_PATTERN = /\S\s+(?:(?:re-?)?mix|(?:re-)?edit)$/i;
 /** Role keywords that mean a remix only alone in brackets: "Written & Mixed by" names the engineer. */
 export const STUDIO_ROLE_PATTERN = /^(?:mix|edit)(?:ed)?$/i;
 
+/**
+ * Matches a lowercase "f." that stands for "feat.": `Track Title f. Artist`. With a capital it is an initial, so the
+ * text must still have its original letter case.
+ */
+export const SHORT_FEAT_PATTERN = /(?<=\S\s+|[([]\s*)f\.\s*(?=[\p{Lu}\p{N}])/gu;
+
 /** Role keywords that credit a remixer. */
 export const REMIX_ROLE_PATTERN = /^(?:(?:re-?)?mix(?:ed)?|(?:re-)?edit(?:ed)?|reworked|rebuilt)$/i;
+
+/**
+ * Roles read only from the text of a release, with their keywords. In a title the same words name
+ * a version or a remix: `(Mixed by Artist)`.
+ */
+export const TEXT_CREDIT_ROLES: Record<string, RegExp> = {
+  'Engineer': /^(?:\w+\s+)?engineer(?:s|ed|ing)?$/i,
+  'Mixed By': /^mix(?:ed|ing)?$/i,
+  'Recorded By': /^record(?:ed|ing)$/i,
+  'Photography By': /^photo(?:s|graph(?:s|y|ed)?)?$/i,
+  'Music By': /^music$/i,
+  'Lyrics By': /^lyrics$/i,
+  'Words By': /^words$/i,
+  'Arranged By': /^arrange(?:d|ments?)$/i,
+};
+
+/** One role keyword of a text: those of {@link TEXT_CREDIT_ROLES} and the ones that can stand next to them. */
+const TEXT_ROLE = '(?:(?:(?:recording|mix(?:ing)?|sound|audio)\\s+)?engineer(?:s|ed|ing)?|mix(?:ed|ing)?|record(?:ed|ing)|photo(?:s|graph(?:s|y|ed)?)?|music|lyrics|words|arrange(?:d|ments?)|written|composed|produced|master(?:ed|ing)?|compiled|performed|played|edited|curated|selected|design(?:ed)?|artwork|layout)\\b';
+/** One or several role keywords: `Recorded, mixed & mastered`. */
+const TEXT_ROLES = `${TEXT_ROLE}(?:\\s*(?:[,/&+]|\\band\\b)\\s*(?:(?:&|and)\\s+)?${TEXT_ROLE})*`;
+
+/**
+ * Matches a credit in the text of a release: `Recorded live by Artist`, `Mix: Artist`, `Photography - Artist`.
+ * It starts the line or follows a separator, so "a live mix by Artist" is prose.
+ * "Recorded:" leads to a date or a place. Captures the roles and the names.
+ */
+export const TEXT_CREDIT_PATTERN = new RegExp(
+  `(?:^|[,;/|(&+]\\s*|\\.\\s+|\\b(?:and|with)\\s+)(?:(?:all|original|additional|cover)\\s+){0,2}(${TEXT_ROLES})`
+  + `(?:(?:(?<=ed)(?:\\s+\\w+){1,6}?)?\\s+by\\b|(?<!recorded)(?:\\s*:|\\s+[-–—](?=\\s)))[\\s:]*`
+  + `([^\\s:()[\\]/;,](?:[^()[\\]/;,]|\\([^()]*\\))*?)(?=[)[\\]/;,]|$|\\s(?:and|&|with)\\s+(?:\\w+\\s+)?(?:${TEXT_ROLES}|\\w+)\\s+by\\b)`,
+  'gi',
+);
+
+/** Matches the sign between two credits of a line: `Artwork by Artist One | Mastered by Artist Two`. */
+export const TEXT_CREDIT_SEPARATOR_PATTERN = new RegExp(`\\s+[|•·–—-]\\s+(?=(?:\\w+\\s+){0,2}(?:${TEXT_ROLES}|art)(?:\\s+by\\b|\\s*:))`, 'i');
+
+/** Matches each role keyword of a credit in a text. */
+export const TEXT_ROLE_PATTERN = new RegExp(`\\b${TEXT_ROLE}`, 'gi');
+
+/** A credit of one track: `Track Title: music by Artist`. Captures the text in front of the colon. */
+export const TRACK_CREDIT_PATTERN = new RegExp(`^([^:]+):\\s*(?:\\w+\\s+)?${TEXT_ROLES}\\s+by\\b`, 'i');
+
+/** Matches the DJ of a mix in the title of a release: `(Mixed by Artist)`, `(Compiled & Mixed by Artist)`. */
+export const DJ_MIX_TITLE_PATTERN = /([([])\s*(?:(compiled|selected|curated)\s*(?:[,&+]|and\b)\s*)?mix(?:ed)?(?:\s*(?:[,&+]|and\b)\s*(compiled|selected|curated))?\s+by\b[\s:]*([^\s:()[\]](?:[^()[\]]|\([^()]*\))*)([)\]])/gi;
 
 /**
  * Mapping of standardized Discogs artist credit roles to their specific regex patterns.

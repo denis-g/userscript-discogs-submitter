@@ -123,6 +123,12 @@ describe('mapToPayload', () => {
   });
 
   describe('format options', () => {
+    it('reads the descriptions from the title before its cleaning', () => {
+      const payload = mapToPayload(makeRelease({ title: 'Album Title', rawTitle: 'Album Title (Remastered)' }), SOURCE_URL);
+
+      expect(payload._previewObject.format[0].desc).toEqual(['WAV', 'Remastered']);
+    });
+
     it('auto-fills "320 kbps" when format is MP3 and formatText is empty', () => {
       const payload = mapToPayload(makeRelease(), SOURCE_URL, { format: 'MP3' });
 
@@ -156,6 +162,25 @@ describe('mapToPayload', () => {
       expect(payload._previewObject.notes).toContain('BPM\'s:');
       expect(payload._previewObject.notes).toContain('1: 128');
       expect(payload._previewObject.notes).toContain('2: 140');
+    });
+
+    it('names the bonus tracks, in front of the BPM list when there is one', () => {
+      const tracks = [
+        { pos: '1', artists: [], extraartists: [], title: 'Track Title', duration: '1:00' },
+        { pos: '2', artists: [], extraartists: [], title: 'Track Title', duration: '1:00', isBonus: true },
+        { pos: '3', artists: [], extraartists: [], title: 'Track Title', duration: '1:00', isBonus: true },
+      ];
+      const getNotes = (release: ReleaseData) => mapToPayload(release, SOURCE_URL)._previewObject.notes;
+
+      expect(getNotes(makeRelease({ tracks }))).toBe('Track 2 is a bonus track.\nTrack 3 is a bonus track.');
+      expect(getNotes(makeRelease({ tracks: [{ ...tracks[0], bpm: 128 }, tracks[1]] }))).toBe('Track 2 is a bonus track.\n\nBPM\'s:\n1: 128');
+      expect(getNotes(makeRelease({ tracks: [tracks[0]] }))).toBe('');
+    });
+
+    it('keeps the notes the user has cleared empty', () => {
+      const tracks = [{ pos: '1', artists: [], extraartists: [], title: 'Track Title', duration: '1:00', isBonus: true }];
+
+      expect(mapToPayload(makeRelease({ notes: '', tracks }), SOURCE_URL)._previewObject.notes).toBe('');
     });
 
     it('falls back to a default submissionNotes containing the source URL', () => {

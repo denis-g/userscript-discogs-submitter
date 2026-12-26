@@ -6,5 +6,6 @@ export * from './distributors';
 export * from './formats';
 export * from './joiners';
 export * from './labels';
+export * from './roles';
 export * from './userscript';
 export * from './various';

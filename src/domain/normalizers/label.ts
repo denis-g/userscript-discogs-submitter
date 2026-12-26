@@ -1,4 +1,4 @@
-import { DISTRIBUTORS, NOT_ON_LABEL } from '@/config';
+import { DISTRIBUTOR_LABEL_PATTERN, DISTRIBUTORS, NOT_ON_LABEL } from '@/config';
 import { cleanString } from '@/utils/string';
 
 /**
@@ -14,9 +14,9 @@ import { cleanString } from '@/utils/string';
  * ```
  */
 export function isDistributor(label: string | null | undefined): boolean {
-  const name = cleanString(label)?.toLowerCase();
+  const name = cleanString(label)?.toLowerCase() ?? '';
 
-  return DISTRIBUTORS.some(distributor => distributor.toLowerCase() === name);
+  return DISTRIBUTOR_LABEL_PATTERN.test(name) || DISTRIBUTORS.some(distributor => distributor.toLowerCase() === name);
 }
 
 /**

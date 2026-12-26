@@ -49,8 +49,8 @@ describe('normalizeReleaseDate', () => {
     expect(normalizeReleaseDate('Recorded 2020, released 14 April, 2021')).toBe('2021-04-14');
   });
 
-  it('returns text without a date unchanged', () => {
-    expect(normalizeReleaseDate('Coming soon')).toBe('Coming soon');
+  it('gives no date for text without one', () => {
+    expect(normalizeReleaseDate('Coming soon')).toBeNull();
   });
 
   it('normalizes HDtracks date formats (Released YYYY-MM-DD)', () => {

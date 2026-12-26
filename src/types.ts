@@ -78,6 +78,8 @@ export interface TrackData {
   duration: string;
   /** The track's Beats Per Minute, if available. */
   bpm?: number;
+  /** Whether the store marks it as a bonus track; the release notes name it. */
+  isBonus?: boolean;
 }
 
 /**
@@ -158,6 +160,8 @@ export interface ReleaseData {
   cover: string | null;
   /** The overall release title. */
   title: string;
+  /** The title before the cleaning, which cuts words such as "Remastered" that tell the format. */
+  rawTitle?: string | null;
   /** The main artists credited for the entire release. */
   artists: ArtistCredit[];
   /** Additional contributors credited for the entire release. */

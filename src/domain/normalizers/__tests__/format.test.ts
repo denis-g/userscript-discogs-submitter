@@ -38,6 +38,34 @@ describe('extractFormatFromTitle', () => {
     expect(extractFormatFromTitle('Album Title (Single)')).toContain('Single');
   });
 
+  it.each([
+    ['Track Title - Single', ['Single']],
+    ['Track Title Single', ['Single']],
+    ['Track Title [Digital Single]', ['Single']],
+    ['Track Title - Single (Deluxe)', ['Single', 'Deluxe Edition']],
+    ['Track Title (Maxi-Single)', ['Maxi-Single']],
+    ['Track Title Maxi Single', ['Maxi-Single']],
+    ['Every Single Day', []],
+    ['Single', []],
+    ['Track Title (Single Version)', []],
+    ['Track Title - Single Edit', []],
+  ])('takes "single" for a format only at the end or on its own: %s', (title, formats) => {
+    expect(extractFormatFromTitle(title)).toEqual(formats);
+  });
+
+  it.each([
+    ['Album Title (Mixed by Artist Name)', ['Mixed']],
+    ['Album Title (DJ Mix by Artist Name)', ['Mixed']],
+    ['Album Title 2026 DJ Mix', ['Mixed']],
+    ['Album Title (Compiled & Mixed by Artist Name)', ['Compilation', 'Mixed']],
+    ['Album Title (Mixed and Compiled by Artist Name)', ['Compilation', 'Mixed']],
+    ['Album Title (Mixed & Mastered by Artist Name)', []],
+    ['Album Title (Re-mixed by Artist Name)', []],
+    ['Track Title (Club Mix)', []],
+  ])('tells a DJ mix from a remix and a version: %s', (title, formats) => {
+    expect(extractFormatFromTitle(title)).toEqual(formats);
+  });
+
   it('extracts multiple formats from a single title', () => {
     const result = extractFormatFromTitle('Album Title (Deluxe) (Remastered) EP');
 

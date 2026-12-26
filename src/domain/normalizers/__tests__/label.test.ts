@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeLabel } from '../label';
+import { isDistributor, normalizeLabel } from '../label';
+
+describe('isDistributor', () => {
+  it.each([
+    ['distrokid', true],
+    // The label DistroKid gives to an artist without one
+    ['1234567 Records DK', true],
+    ['Some Records DK', false],
+    ['1234567 Records', false],
+  ])('knows a distribution service from a label: %s', (label, expected) => {
+    expect(isDistributor(label)).toBe(expected);
+  });
+});
 
 describe('normalizeLabel', () => {
   it('returns "Not On Label" for empty input', () => {

@@ -39,7 +39,7 @@ function parseMonth(month: string): string | null {
  * Supports patterns from specific stores (e.g. Bandcamp's `DD Mmm YYYY`).
  *
  * @param date - The raw date string scraped from a store.
- * @returns A normalized date string, or null if the input is falsy. Falls back to original string if no patterns match.
+ * @returns A normalized date string, or null if the text holds no date.
  *
  * @example
  * ```typescript
@@ -75,5 +75,5 @@ export function normalizeReleaseDate(date: string | null | undefined): string | 
     }
   }
 
-  return date;
+  return null;
 }

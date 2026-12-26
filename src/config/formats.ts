@@ -2,8 +2,9 @@
  * Keywords for pre-selecting edition and format info from release titles.
  * These are mapped to standardized Discogs format descriptions.
  * If the keyword list is empty, the format will be available in the UI but not automatically extracted.
+ * A pattern stands for keywords that name a format only in some places of a title.
  */
-export const TITLE_FORMAT: Record<string, string[]> = {
+export const TITLE_FORMAT: Record<string, string[] | RegExp> = {
   'Album': [
     'remix album',
     'rmx album',
@@ -19,13 +20,10 @@ export const TITLE_FORMAT: Record<string, string[]> = {
     'maxi single',
     'maxi-single',
   ],
-  'Single': [
-    'single',
-  ],
-  'Compilation': [
-    'compilation',
-    'compiled by',
-  ],
+  // "Title - Single", "Title (Single)", "Title Single", but not "Every Single Day" or "Single Version"
+  'Single': /(?:[([,]|\s[-–—])\s*single\s*(?:[()[\],]|$)|(?<!\bmaxi)\s+single\s*(?:[)\]]|$)/i,
+  // "Compiled by", "Compiled & Mixed by"
+  'Compilation': /\bcompilation\b|\bcompiled(?:\s*(?:[,&+]|and\b)\s*mix(?:ed)?)?\s+by\b/i,
   'Deluxe Edition': [
     'deluxe edition',
     'deluxe version',
@@ -40,10 +38,8 @@ export const TITLE_FORMAT: Record<string, string[]> = {
     'ltd edition',
     'ltd version',
   ],
-  'Mixed': [
-    'mix by',
-    'mixed by',
-  ],
+  // "DJ Mix", "Mixed by", "Mixed & Compiled by", but not "Re-mixed by"
+  'Mixed': /\bdj[\s-]mix(?:ed)?\b|(?<!\bre-)\bmix(?:ed)?(?:\s*(?:[,&+]|and\b)\s*(?:compiled|selected|curated))?\s+by\b/i,
   'Mixtape': [
     'mixtape',
     'mix tape',

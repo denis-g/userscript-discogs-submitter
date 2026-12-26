@@ -76,7 +76,7 @@ export function buildJoinerPattern(joiners: string[]): RegExp {
 
   if (xJoiner) {
     // Only match "x" as a joiner if it's surrounded by spaces and NOT followed by another joiner
-    const xPattern = `\\s+${xJoiner}(?=\\s+(?!${strongJoiners.join('|')}|,))`;
+    const xPattern = `\\s+${xJoiner}(?=\\s+(?!(?:${strongJoiners.join('|')})\\s|,))`;
 
     return new RegExp(`((?:${strongPattern})+|${xPattern})`, 'i');
   }

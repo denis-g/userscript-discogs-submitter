@@ -83,6 +83,63 @@ describe('capitalizeString', () => {
     expect(capitalizeString('vip mix')).toBe('VIP Mix');
     expect(capitalizeString('A.I. revolution')).toBe('A.I. Revolution');
     expect(capitalizeString('usa anthem')).toBe('USA Anthem');
+    expect(capitalizeString('Album Title NYC')).toBe('Album Title NYC');
+    expect(capitalizeString('Track Title (Live @ the BBC)')).toBe('Track Title (Live @ The BBC)');
+  });
+
+  it.each([
+    ['omg', 'OMG'],
+    ['fka artist', 'FKA Artist'],
+    ['ltj artist', 'LTJ Artist'],
+    ['rmc artist & ysr artist', 'RMC Artist & YSR Artist'],
+    ['artist xcx', 'Artist XCX'],
+    ['track title ftg (45 rpm)', 'Track Title FTG (45 RPM)'],
+    ['Track Title (FDD + HDD)', 'Track Title (FDD + HDD)'],
+    ['EST Artist', 'EST Artist'],
+    ['La Vie Est Belle', 'La Vie Est Belle'],
+    ['Track Title in G, RV418 - 1. Allegro', 'Track Title In G, RV418 - 1. Allegro'],
+    ['TRACK TITLE BWV1007', 'Track Title BWV1007'],
+    ['Track Title, VB 29', 'Track Title, VB 29'],
+    // Words of other languages: capitals only where the store writes them
+    ['OG Artist', 'OG Artist'],
+    ['OG', 'OG'],
+    ['Track Title VA VOLUME', 'Track Title VA Volume'],
+    ['Que Se Va', 'Que Se Va'],
+    ['TRACK TITLE VA', 'Track Title Va'],
+    // The country of an artist
+    ['Artist Name (FR)', 'Artist Name (FR)'],
+    ['Track Title (It)', 'Track Title (It)'],
+    ['TRACK TITLE (IT)', 'Track Title (It)'],
+    ['Do IT Again', 'Do It Again'],
+  ])('knows an abbreviation from a word: %s', (text, expected) => {
+    expect(capitalizeString(text)).toBe(expected);
+  });
+
+  it('keeps every dot of an acronym in brackets', () => {
+    expect(capitalizeString('Track Title [v.i.p.]')).toBe('Track Title [V.I.P.]');
+    expect(capitalizeString('Track Title (Live In The U.S.A.)')).toBe('Track Title (Live In The U.S.A.)');
+  });
+
+  it.each([
+    ['part xxi', 'Part XXI'],
+    ['Volume XL', 'Volume XL'],
+    ['Album Title (LXIV)', 'Album Title (LXIV)'],
+    ['ALBUM TITLE MMXXVI', 'Album Title MMXXVI'],
+    ['Part XX-XXI', 'Part XX-XXI'],
+  ])('writes Roman numerals in capitals: %s', (text, expected) => {
+    expect(capitalizeString(text)).toBe(expected);
+  });
+
+  it.each([
+    ['CLUB MIX', 'Club Mix'],
+    ['LIV', 'Liv'],
+    ['DIX', 'Dix'],
+    ['MMM', 'Mmm'],
+    // Letters of the numerals in an order no numeral has
+    ['CIVIL', 'Civil'],
+    ['XXXX', 'Xxxx'],
+  ])('does not take a word for a Roman numeral: %s', (text, expected) => {
+    expect(capitalizeString(text)).toBe(expected);
   });
 
   it('preserves stylistic mixed case', () => {
@@ -94,6 +151,8 @@ describe('capitalizeString', () => {
     expect(capitalizeString('Track title (  Mix  )')).toBe('Track Title (Mix)');
     expect(capitalizeString('It`s a track title')).toBe('It\'s A Track Title');
     expect(capitalizeString('It´s another track title')).toBe('It\'s Another Track Title');
+    expect(capitalizeString('It‘s a track title')).toBe('It\'s A Track Title');
+    expect(capitalizeString('Itʼs a track title')).toBe('It\'s A Track Title');
   });
 
   it('handles empty input gracefully', () => {

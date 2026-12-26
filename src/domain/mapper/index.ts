@@ -7,12 +7,9 @@ import type {
   ReleaseData,
   TrackData,
 } from '@/types';
-import { DEFAULT_COUNTRY, DEFAULT_FILE_FORMAT, NO_CATALOG_NUMBER, NOT_ON_LABEL, VARIOUS_ARTIST_NAME } from '@/config';
+import { DEFAULT_COUNTRY, DEFAULT_FILE_FORMAT, MIN_VARIOUS_ARTISTS, NO_CATALOG_NUMBER, NOT_ON_LABEL, VARIOUS_ARTIST_NAME } from '@/config';
 import { groupExtraArtists } from '@/domain/normalizers/artists';
 import { extractFormatFromTitle, resolveFormatText } from '@/domain/normalizers/format';
-
-/** The number of different track artists that makes a release without an artist a "Various" one. */
-const MIN_VARIOUS_ARTISTS = 4;
 
 /**
  * Transforms raw scraped store data into the strict JSON payload schema required by Discogs.
@@ -58,10 +55,8 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
 
   const allTracksMatchRelease = hasReleaseArtists(tracks, finalReleaseArtists);
   const labelName = data.label || NOT_ON_LABEL;
-  const releaseFormat = options?.descriptions || extractFormatFromTitle(data.title);
+  const releaseFormat = options?.descriptions || extractFormatFromTitle(data.rawTitle || data.title);
   const totalTracks = String(tracks.length || 1);
-  const validBpmTracks = tracks.filter(track => track.bpm);
-  const infoBpm = validBpmTracks.length > 0 ? `BPM's:\n${validBpmTracks.map(track => `${track.pos}: ${track.bpm}`).join('\n')}` : '';
   // A release without an artist whose tracks have many different ones is a "Various" release
   let finalArtists = finalReleaseArtists;
 
@@ -97,7 +92,7 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
       title: track.title || '',
       duration: track.duration || '',
     })),
-    notes: data.notes ?? infoBpm,
+    notes: data.notes ?? createNotes(tracks),
     submissionNotes: data.submissionNotes || `${sourceUrl}\n---\nA digital release has been added.`,
   };
 
@@ -106,6 +101,22 @@ export function mapToPayload(data: ReleaseData, sourceUrl: string, options?: Bui
     full_data: JSON.stringify(payload),
     sub_notes: payload.submissionNotes,
   };
+}
+
+/**
+ * Writes the release notes: the bonus tracks, which the titles no longer name, and the BPM list.
+ *
+ * @param tracks - The tracks of the release.
+ * @returns The notes, or an empty string when there is nothing to tell.
+ */
+function createNotes(tracks: TrackData[]): string {
+  const bonusNotes = tracks.filter(track => track.isBonus).map(track => `Track ${track.pos} is a bonus track.`);
+  const bpmNotes = tracks.filter(track => track.bpm).map(track => `${track.pos}: ${track.bpm}`);
+
+  return [
+    bonusNotes.join('\n'),
+    bpmNotes.length > 0 ? `BPM's:\n${bpmNotes.join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 /**
