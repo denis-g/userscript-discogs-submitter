@@ -2,17 +2,23 @@ import type { BeatportArtist, BeatportRelease, BeatportReleaseData, BeatportTrac
 import type { ArtistCredit, StoreAdapter } from '@/types';
 import { VARIOUS_ARTIST_NAME } from '@/config';
 import { extractExtraArtists, normalizeMainArtists, removeReleaseGuests } from '@/domain/normalizers/artists';
-import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
+import { isBonusTrack, normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { networkRequest } from '@/libs/network';
-import { capitalizeString, cleanString } from '@/utils/string';
+import { capitalizeName, cleanString } from '@/utils/string';
+import { isWebarchive } from '@/utils/url';
+import { getArchivedData, hasArchivedTracks } from './archive';
 
 /**
  * Matches a release page (`/release/<slug>/<id>`, with an optional locale prefix) and captures its ID.
  * Track, artist, and label paths end with an ID too, but the API would resolve it to an unrelated release.
  */
 const RELEASE_URL_PATTERN = /^https:\/\/(?:[^/]+\.)?beatport\.com(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]+\/(\d+)\/?(?:[?#].*)?$/i;
+/** Matches the same page in the Web Archive; its address may have no scheme and no slug, or a port. */
+const ARCHIVED_RELEASE_URL_PATTERN = /^https:\/\/web\.archive\.org\/web\/[^/]+\/(?:https?:\/\/)?(?:[^/]+\.)?beatport\.com(?::\d+)?(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/release\/[^/]*\/\d+\/?(?:[?#].*)?$/i;
 /** The releases of the store's API. */
 const RELEASES_API_URL = 'https://api.beatport.com/v4/catalog/releases';
+/** An EAN or UPC barcode, which some labels give instead of a catalog number. */
+const BARCODE_PATTERN = /^\d{12,13}$/;
 /** The width and height of the cover shown in the widget. */
 const THUMB_SIZE = '350';
 
@@ -92,7 +98,7 @@ async function getTracks(releaseId: string, accessToken: string): Promise<Beatpo
  */
 function toCredits(artists: BeatportArtist[], extraArtists: ArtistCredit[]): ArtistCredit[] {
   return artists
-    .map(artist => ({ name: capitalizeString(extractExtraArtists(cleanString(artist.name) ?? '', extraArtists)), join: ',' }))
+    .map(artist => ({ name: capitalizeName(extractExtraArtists(cleanString(artist.name) ?? '', extraArtists)), join: ',' }))
     .filter(artist => artist.name);
 }
 
@@ -118,24 +124,29 @@ function isOwnVersion(mixName: string, artists: ArtistCredit[], remixers: Artist
  */
 export const beatport: StoreAdapter = {
   id: 'beatport',
-  test: url => RELEASE_URL_PATTERN.test(url),
+  test: url => RELEASE_URL_PATTERN.test(url) || ARCHIVED_RELEASE_URL_PATTERN.test(url),
+  // The calendar of the archive has the address of a release too
+  hasRelease: () => !isWebarchive() || hasArchivedTracks(),
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },
   parse: async () => {
-    const data = await getData();
-    const smallCover = data.image.dynamic_uri?.replace('{w}', THUMB_SIZE).replace('{h}', THUMB_SIZE) ?? null;
+    const data = isWebarchive() ? getArchivedData() : await getData();
     const albumCover = data.image.uri;
+    // Most archived pages have one size only
+    const smallCover = data.image.dynamic_uri?.replace('{w}', THUMB_SIZE).replace('{h}', THUMB_SIZE) ?? (albumCover || null);
     const albumExtraArtists: ArtistCredit[] = [];
-    const albumTitle = normalizeAlbumTitle(data.name, albumExtraArtists);
+    const rawAlbumTitle = data.name;
+    const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
     const albumLabel = data.label.name;
-    const labelNumber = data.catalog_number;
+    const labelNumber = BARCODE_PATTERN.test(data.catalog_number) ? null : data.catalog_number;
     const albumReleased = data.publish_date;
     const albumTracks = data.tracks.map((track, index) => {
       const trackPosition = `${index + 1}`;
       let trackExtraArtists: ArtistCredit[] = [];
       let trackArtists = toCredits(track.artists, trackExtraArtists);
-      const trackTitle = normalizeTitle(track.mix_name !== '' ? `${track.name} (${track.mix_name})` : track.name, trackExtraArtists);
+      const rawTrackTitle = track.mix_name !== '' ? `${track.name} (${track.mix_name})` : track.name;
+      const trackTitle = normalizeTitle(rawTrackTitle, trackExtraArtists);
       const remixers = toCredits(track.remixers ?? [], trackExtraArtists);
 
       // The store's own list is exact where the mix name is not (`Club Remix`), but labels also fill it for originals
@@ -166,6 +177,7 @@ export const beatport: StoreAdapter = {
         title: trackTitle,
         duration: trackDuration,
         bpm: trackBpm,
+        isBonus: isBonusTrack(rawTrackTitle),
       };
     });
     // The store lists remixers and featured artists among those of the release; without them it may be no "Various"
@@ -180,6 +192,7 @@ export const beatport: StoreAdapter = {
       extraartists: albumExtraArtists,
       artists: albumArtists,
       title: albumTitle,
+      rawTitle: rawAlbumTitle,
       label: albumLabel,
       released: albumReleased,
       number: labelNumber,

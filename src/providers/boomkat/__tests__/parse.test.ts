@@ -74,6 +74,10 @@ describe('boomkat provider', () => {
 
   it.each([
     [`https://boomkat.com${RELEASE_PATH}`, true],
+    [`https://web.archive.org/web/20260101000000/https://boomkat.com${RELEASE_PATH}`, true],
+    [`https://web.archive.org/web/20260101000000/boomkat.com${RELEASE_PATH}`, true],
+    // The archive has no tracks of these pages
+    ['https://web.archive.org/web/20200101000000/https://boomkat.com/products/album-title', false],
     ['https://boomkat.com/artists/artist-name/releases/abcd1234', false],
     ['https://boomkat.com/artists/artist-name', false],
     ['https://boomkat.com/new-releases', false],
@@ -95,7 +99,7 @@ describe('boomkat provider', () => {
       <div class="tracklisting-container" data-switcher-id="2"><ul>${createTrack(1, 'Vinyl Title')}</ul></div>
       <div class="tracklisting-container hidden" data-switcher-id="1"><ul>
         ${createTrack(1, 'Track One', '', '04:35')}
-        ${createTrack(2, 'Track Two', '', '01:04:30')}
+        ${createTrack(2, 'Track Two (Bonus Track)', '', '01:04:30')}
       </ul></div>`);
 
     const artists = [{ name: 'Artist Name', join: ',' }];
@@ -106,13 +110,14 @@ describe('boomkat provider', () => {
       extraartists: [],
       artists,
       title: 'Album Title',
+      rawTitle: 'Album Title',
       label: 'Label Name',
       number: 'CAT001D',
       released: '2017-07-28',
       is24Bit: false,
       tracks: [
-        { pos: '1', extraartists: [], artists, title: 'Track One', duration: '4:35' },
-        { pos: '2', extraartists: [], artists, title: 'Track Two', duration: '1:04:30' },
+        { pos: '1', extraartists: [], artists, title: 'Track One', duration: '4:35', isBonus: false },
+        { pos: '2', extraartists: [], artists, title: 'Track Two', duration: '1:04:30', isBonus: true },
       ],
     });
   });
@@ -155,6 +160,14 @@ describe('boomkat provider', () => {
     expect((await boomkat.parse()).cover).toBe('https://images.boomkat.com/download');
   });
 
+  it('finds the cover of an archived release, whose address has the one of the store at its end', async () => {
+    (globalThis as any).unsafeWindow = { location: new URL(`https://web.archive.org/web/20260101000000/https://boomkat.com${RELEASE_PATH}`) };
+    document.head.innerHTML = createStructuredData(RELEASE_PATH, 'https://images.boomkat.com/download');
+    document.body.innerHTML = createPage(`${DOWNLOAD_VARIANTS}<div class="tracklisting-container"><ul>${createTrack(1, 'Track Title')}</ul></div>`);
+
+    expect((await boomkat.parse()).cover).toBe('https://images.boomkat.com/download');
+  });
+
   it('falls back to the gallery when the JSON-LD is broken', async () => {
     document.head.innerHTML = '<script type="application/ld+json">{broken</script>';
     document.body.innerHTML = createPage(`${DOWNLOAD_VARIANTS}<div class="tracklisting-container"><ul>${createTrack(1, 'Track Title')}</ul></div>`);
@@ -174,6 +187,14 @@ describe('boomkat provider', () => {
     expect(result.released).toBe('2017-07-28');
   });
 
+  it('takes the date of the header when the download has none', async () => {
+    document.body.innerHTML = createPage(`
+      ${createVariant('Lossless', 'CAT001D |')}
+      <div class="tracklisting-container"><ul>${createTrack(1, 'Track Title')}</ul></div>`);
+
+    expect(await boomkat.parse()).toMatchObject({ number: 'CAT001D', released: '2017-07-27' });
+  });
+
   it('takes the first format with its own tracklist when there is no download', async () => {
     document.head.innerHTML = createStructuredData(RELEASE_PATH);
     document.body.innerHTML = createPage(`
@@ -190,7 +211,7 @@ describe('boomkat provider', () => {
 
     expect(result).toMatchObject({ cover: 'https://images.boomkat.com/vinyl', number: 'CAT001', released: '2017-07-27' });
     expect(result.tracks).toEqual([
-      { pos: '1', extraartists: [], artists: [{ name: 'Artist Name', join: ',' }], title: 'Artist Two - Track Title', duration: '' },
+      { pos: '1', extraartists: [], artists: [{ name: 'Artist Name', join: ',' }], title: 'Artist Two - Track Title', duration: '', isBonus: false },
     ]);
   });
 

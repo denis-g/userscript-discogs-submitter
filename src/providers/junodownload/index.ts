@@ -3,13 +3,15 @@ import { VARIOUS_ARTIST_NAME } from '@/config';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
-import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
-import { getTextFromTag } from '@/utils/dom';
+import { isBonusTrack, normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
+import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { cleanString } from '@/utils/string';
 import { matchUrls } from '@/utils/url';
 
-/** The title of a track; the layouts share it. */
-const TRACK_TITLE_SELECTOR = '[id^="title-"][itemprop="name"]';
+/** The title of a track up to September 2013. */
+const OLD_TRACK_TITLE_SELECTOR = '.product_tracklist_heading_records_title';
+/** The title of a track; the layouts since November 2013 share the first one. */
+const TRACK_TITLE_SELECTOR = `[id^="title-"][itemprop="name"], ${OLD_TRACK_TITLE_SELECTOR}`;
 
 /**
  * Reads the catalog number: the text after the "Cat:" label, or its own element before 2020.
@@ -27,7 +29,8 @@ function getCatalogNumber(release: Element | null): string | null {
  * Adapter configuration for the Juno Download digital store.
  *
  * The store is closed and its API with it: only the pages kept by the Web Archive are left. The
- * selectors cover the layouts since 2020 (`.product-*`) and the one before (`#product_*`).
+ * selectors cover the layouts since 2020 (`.product-*`) and the ones before (`#product_*`), of which
+ * the oldest, up to September 2013, has no microdata and its own track rows.
  */
 export const junodownload: StoreAdapter = {
   id: 'junodownload',
@@ -41,21 +44,28 @@ export const junodownload: StoreAdapter = {
   },
   parse: async () => {
     const release = document.querySelector('[itemtype$="schema.org/MusicAlbum"]');
-    const smallCover = getTextFromTag('img[itemprop="image"]', release, 'src');
+    const smallCover = getTextFromTag('img[itemprop="image"], #product_image_front img', release, 'src');
     const albumCover = getTextFromTag('img[data-src-full]', release, 'data-src-full') || smallCover;
     const albumExtraArtists: ArtistCredit[] = [];
-    const albumArtists = normalizeMainArtists(getTextFromTag('.product-artist, #product_heading_artist', release), albumExtraArtists);
+    const artistLine = getTextFromTag('.product-artist, #product_heading_artist', release);
+    const artistLinks = getManyTextFromTags('.product-artist a, #product_heading_artist a', release);
+    // A slash without spaces may belong to a name, but not between two links
+    const albumArtists = normalizeMainArtists(artistLinks.join('/') === artistLine ? artistLinks : artistLine, albumExtraArtists);
     // The link alone: the heading may hold a badge too ("EXCLUSIVE")
-    const albumTitle = normalizeAlbumTitle(getTextFromTag('.product-title a, #product_heading_title a', release), albumExtraArtists);
+    const rawAlbumTitle = getTextFromTag('.product-title a, #product_heading_title a', release);
+    const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
     const albumLabel = getTextFromTag('.product-label, #product_heading_label', release);
-    const albumReleased = normalizeReleaseDate(getTextFromTag('[itemprop="datePublished"]', release));
-    const isCompilation = albumArtists[0]?.name === VARIOUS_ARTIST_NAME;
-    const albumTracks = Array.from(document.querySelectorAll(TRACK_TITLE_SELECTOR)).map((element, index) => {
-      const row = element.closest('.product-tracklist-track, tr');
+    const albumReleased = normalizeReleaseDate(getTextFromTag('[itemprop="datePublished"], #product_info_released_on', release));
+    const titleElements = Array.from(document.querySelectorAll(TRACK_TITLE_SELECTOR));
+    // The oldest layout can name the artist in every title, also of a release by one artist
+    const isCompilation = albumArtists[0]?.name === VARIOUS_ARTIST_NAME
+      || (titleElements.length > 1 && titleElements.every(element => element.matches(OLD_TRACK_TITLE_SELECTOR) && / - /.test(element.textContent)));
+    const albumTracks = titleElements.map((element, index) => {
+      const row = element.closest('.product-tracklist-track, .product_tracklist_records, tr');
       const rawTitle = cleanString(element.textContent) || '';
       const rawArtist = getTextFromTag('meta[itemprop="byArtist"]', row, 'content');
       const artistPrefix = `${rawArtist} - `;
-      const durationCell = row?.querySelector('meta[itemprop="duration"]')?.parentElement;
+      const durationCell = row?.querySelector('meta[itemprop="duration"]')?.parentElement ?? row?.querySelector('.product_tracklist_heading_records_length');
       const trackExtraArtists: ArtistCredit[] = [];
       let trackArtists = albumArtists;
       let trackTitle: string;
@@ -79,6 +89,7 @@ export const junodownload: StoreAdapter = {
         title: trackTitle,
         duration: normalizeDuration(cleanString(durationCell?.textContent)),
         bpm: Number.parseInt(durationCell?.nextElementSibling?.textContent ?? '', 10) || undefined,
+        isBonus: isBonusTrack(rawTitle),
       };
     });
 
@@ -88,6 +99,7 @@ export const junodownload: StoreAdapter = {
       extraartists: albumExtraArtists,
       artists: albumArtists,
       title: albumTitle,
+      rawTitle: rawAlbumTitle,
       label: albumLabel,
       released: albumReleased,
       number: getCatalogNumber(release),

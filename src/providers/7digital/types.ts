@@ -31,4 +31,6 @@ export interface SevenDigitalTrack {
   title: string;
   version?: string;
   duration: string;
+  /** `audio`, or `pdf` for a digital booklet. */
+  type?: string;
 }

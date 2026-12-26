@@ -102,6 +102,106 @@ describe('bandcamp provider', () => {
     expect((await bandcamp.parse()).is24Bit).toBe(expected);
   });
 
+  it.each([
+    ['the name after a line break', '&larr; <span class="back-link-text">more from<br/>Label Name</span>'],
+    ['the name in its own element', '&larr;<span class="back-link-text"> more from</span><br/> <span class="back-to-label-name">Label Name</span>'],
+  ])('takes the label from the link to it, not from the account of the artist: %s', async (_case, link) => {
+    document.body.innerHTML = `
+      <a class="back-to-label-link" href="https://label.bandcamp.com?from=btl">${link}</a>
+      <div id="name-section">
+        <h2 class="trackTitle">Album Title</h2>
+        <h3>by <span><a href="#">Artist Name</a></span></h3>
+      </div>
+      <div id="band-name-location"><span class="title">Artist Name</span></div>
+    `;
+
+    expect((await bandcamp.parse()).label).toBe('Label Name');
+  });
+
+  it.each([
+    ['the account of a label with the page of another artist', 'Account Records', 'Account Records'],
+    ['the link when the account is no label', 'Another Artist', 'Shop Name'],
+    ['the link when the artist has the name of a label', 'Artist Records', 'Shop Name'],
+  ])('takes for the label %s', async (_case, account, label) => {
+    document.body.innerHTML = `
+      <a class="back-to-label-link" href="https://shop.bandcamp.com?from=btl">&larr; <span class="back-link-text">more from<br/>Shop Name</span></a>
+      <div id="name-section">
+        <h2 class="trackTitle">Album Title</h2>
+        <h3>by <span><a href="#">${account === 'Artist Records' ? 'ARTIST RECORDS' : 'Artist Name'}</a></span></h3>
+      </div>
+      <div id="band-name-location"><span class="title">${account}</span></div>
+    `;
+
+    expect((await bandcamp.parse()).label).toBe(label);
+  });
+
+  it('keeps the artist of the page when the description names a compiler', async () => {
+    document.body.innerHTML = `
+      <div id="name-section">
+        <h2 class="trackTitle">Album Title</h2>
+        <h3>by <span><a href="#">Artist Name</a></span></h3>
+      </div>
+      <div class="tralbum-about">Compiled by Artist Two</div>
+    `;
+
+    const result = await bandcamp.parse();
+
+    expect(result.artists).toEqual([{ name: 'Artist Name', join: ',' }]);
+    expect(result.extraartists).toEqual([{ name: 'Artist Two', role: 'Compiled By' }]);
+  });
+
+  it.each([
+    ['ARTIST NAME - Album Title', 'Album Title'],
+    ['Artist Name: Album Title', 'Album Title'],
+    ['Artist Name | Album Title | Part Two', 'Album Title | Part Two'],
+    ['Various Artists - Album Title', 'Album Title'],
+    ['V/A - Album Title', 'Album Title'],
+    ['Artist Two - Album Title', 'Artist Two - Album Title'],
+    ['Artist Names: Album Title', 'Artist Names: Album Title'],
+    ['Artist Name', 'Artist Name'],
+  ])('cuts only the artist of the page off the title of the release: %s', async (rawTitle, expected) => {
+    document.body.innerHTML = `
+      <div id="name-section">
+        <h2 class="trackTitle">${rawTitle}</h2>
+        <h3>by <span><a href="#">Artist Name</a></span></h3>
+      </div>
+      <table id="track_table"><tr class="track_row_view"><td class="title"><span>Track Title</span></td></tr></table>
+    `;
+
+    expect((await bandcamp.parse()).title).toBe(expected);
+  });
+
+  it.each([
+    [['Artist One', 'Artist Two', 'Artist Three', 'Artist Four'], 'Various'],
+    [['Artist One', 'Artist Two', 'Artist Three', 'Label Name'], 'Label Name'],
+  ])('names a compilation on the page of its label "Various": %s', async (artists, expected) => {
+    document.body.innerHTML = `
+      <div id="name-section">
+        <h2 class="trackTitle">Album Title</h2>
+        <h3>by <span><a href="#">Label Name</a></span></h3>
+      </div>
+      <div id="band-name-location"><span class="title">Label Name</span></div>
+      <table id="track_table">${artists.map(name => `<tr class="track_row_view"><td class="title"><span>${name} - Track Title</span></td></tr>`).join('')}</table>
+    `;
+
+    const result = await bandcamp.parse();
+
+    expect(result.artists).toEqual([{ name: expected, join: ',' }]);
+    expect(result.label).toBe('Label Name');
+  });
+
+  it('keeps the uncleaned title for the format next to the cleaned one', async () => {
+    document.body.innerHTML = '<div id="name-section"><h2 class="trackTitle">Album Title (Remastered)</h2></div>';
+
+    expect(await bandcamp.parse()).toMatchObject({ title: 'Album Title', rawTitle: 'Album Title (Remastered)' });
+  });
+
+  it('marks the bonus track of a page without a track list', async () => {
+    document.body.innerHTML = '<div id="name-section"><h2 class="trackTitle">Track Title (Bonus Track)</h2></div>';
+
+    expect((await bandcamp.parse()).tracks).toMatchObject([{ title: 'Track Title', isBonus: true }]);
+  });
+
   it('falls back to the publisher when the label is missing', async () => {
     document.body.innerHTML = `
       <span itemprop="publisher">Publisher Name</span>
@@ -164,6 +264,31 @@ describe('bandcamp provider', () => {
     const result = await bandcamp.parse();
 
     expect(result.released).toBe('2023-04-14');
+  });
+
+  it('reads the title, the artist and the date of a 2011 web.archive.org snapshot, which has no #name-section', async () => {
+    stubWebarchiveUrl();
+    document.body.innerHTML = `
+      <div id="trackInfoInner">
+        <dl>
+          <dd><h2 class="trackTitle">Album Title</h2></dd>
+          <dd><h3>by <a href="#">Artist Name</a></h3></dd>
+        </dl>
+        <h3 class="hd"><a href="#">Digital Album</a></h3>
+        <dl>
+          <dd class="tralbumData tralbumAbout">Some description without a date.</dd>
+          <dd class="tralbumData">released 04 March 2011</dd>
+        </dl>
+      </div>
+      <div class="trackTitle"><a href="#">Another Album</a></div>
+    `;
+
+    const result = await bandcamp.parse();
+
+    expect(bandcamp.hasRelease?.()).toBe(true);
+    expect(result.title).toBe('Album Title');
+    expect(result.artists[0].name).toBe('Artist Name');
+    expect(result.released).toBe('2011-03-04');
   });
 
   it('reads the artist from #name-section on a newer web.archive.org snapshot', async () => {
@@ -310,6 +435,63 @@ describe('bandcamp provider', () => {
       const result = await bandcamp.parse();
 
       expect(result.number).toBe('ABC-DEF');
+    });
+
+    it.each([
+      ['[ABC071LP] Album Title', 'ABC071LP', 'Album Title'],
+      ['ABC013 - Album Title', 'ABC013', 'Album Title'],
+      ['[ABCDE 021] Album Title', 'ABCDE 021', 'Album Title'],
+      ['Album Title - ABC005', 'ABC005', 'Album Title'],
+      ['Album Title [ABC-002]', 'ABC-002', 'Album Title'],
+      ['Artist Name - Album Title (ABC005)', 'ABC005', 'Album Title'],
+      ['ABC005 - Artist Name - Album Title', 'ABC005', 'Album Title'],
+      // The number is the whole title and keeps its capitals
+      ['ABCD002', 'ABCD002', 'ABCD002'],
+      ['Artist Name - ABCD002', 'ABCD002', 'ABCD002'],
+    ])('moves the catalog number out of the title: %s', async (rawTitle, number, title) => {
+      document.body.innerHTML = `
+        <div id="name-section">
+          <h2 class="trackTitle">${rawTitle}</h2>
+          <h3>by <span><a href="#">Artist Name</a></span></h3>
+        </div>
+      `;
+
+      const result = await bandcamp.parse();
+
+      expect(result.number).toBe(number);
+      expect(result.title).toBe(title);
+      expect(result.tracks[0].title).toBe(title);
+      expect(result.tracks[0].artists[0].name).toBe('Artist Name');
+    });
+
+    it.each([
+      ['TITLE 33', 'Title 33'],
+      ['Album Title [LIVE 2026]', 'Album Title [Live 2026]'],
+      ['Album Title [LIVE-2026]', 'Album Title [Live-2026]'],
+      ['Album Title [VOL 02]', 'Album Title [Vol 02]'],
+      ['Album Title (TOP 100)', 'Album Title (Top 100)'],
+      ['Album Title [DELUXE]', 'Album Title [Deluxe]'],
+    ])('does not take a part of the title for a catalog number: %s', async (rawTitle, title) => {
+      document.body.innerHTML = `<div id="name-section"><h2 class="trackTitle">${rawTitle}</h2></div>`;
+
+      const result = await bandcamp.parse();
+
+      expect(result.number).toBeNull();
+      expect(result.title).toBe(title);
+    });
+
+    it.each([
+      ['℗ © Label Name 2022 | ABC075', 'ABC075'],
+      ['Label Name | ABCD 041', 'ABCD 041'],
+      ['Another Name | ABC075', null],
+      ['Label Name, London | 2022', null],
+    ])('reads the catalog number at the end of the line of the label: %s', async (line, expected) => {
+      document.body.innerHTML = `
+        <div id="band-name-location"><span class="title">Label Name</span></div>
+        <div class="tralbum-credits">released April 13, 2026<br>${line}</div>
+      `;
+
+      expect((await bandcamp.parse()).number).toBe(expected);
     });
 
     it('takes no catalog number from prose where "no" is a word', async () => {

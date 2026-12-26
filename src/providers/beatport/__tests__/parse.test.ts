@@ -51,7 +51,7 @@ describe('beatport provider', () => {
           results: [
             {
               name: 'Track One',
-              mix_name: 'Original Mix',
+              mix_name: 'Bonus Track',
               artists: [{ name: 'Artist Name' }],
               length: '05:00',
               bpm: 124,
@@ -62,7 +62,7 @@ describe('beatport provider', () => {
 
       if (url.includes('/catalog/releases/1368940')) {
         return {
-          name: 'Album Title',
+          name: 'Album Title (Remastered)',
           artists: [{ name: 'Artist Name' }],
           label: { name: 'Label Name' },
           catalog_number: 'CAT001',
@@ -77,6 +77,7 @@ describe('beatport provider', () => {
     const result = await beatport.parse();
 
     expect(result.title).toBe('Album Title');
+    expect(result.rawTitle).toBe('Album Title (Remastered)');
     expect(result.artists[0].name).toBe('Artist Name');
     expect(result.label).toBe('Label Name');
     expect(result.released).toBe('2026-04-13');
@@ -84,6 +85,7 @@ describe('beatport provider', () => {
     expect(result.tracks).toHaveLength(1);
     expect(result.tracks[0].title).toBe('Track One');
     expect(result.tracks[0].bpm).toBe(124);
+    expect(result.tracks[0].isBonus).toBe(true);
   });
 
   it('leaves featured artists and remixers out of the main track artists', async () => {

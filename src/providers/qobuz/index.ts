@@ -2,11 +2,12 @@ import type { QobuzProduct } from './types';
 import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
 import { LOG_PREFIX, VARIOUS_ARTIST_NAME } from '@/config';
 import { normalizeArtists, normalizeMainArtists } from '@/domain/normalizers/artists';
+import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
 import { is24BitText } from '@/domain/normalizers/format';
-import { normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
+import { isBonusTrack, normalizeAlbumTitle, normalizeTitle } from '@/domain/normalizers/titles';
 import { getTextFromTag } from '@/utils/dom';
-import { matchUrls } from '@/utils/url';
+import { isWebarchive, matchUrls } from '@/utils/url';
 
 /**
  * Checks whether the row of a track names only its remixers.
@@ -48,12 +49,49 @@ function getData(): QobuzProduct | null {
 }
 
 /**
- * Finds the rows of the tracks loaded so far.
+ * Finds the rows of the tracks loaded so far. The archive also has the layouts of 2016 (`ol.tracks`) and of
+ * 2019 (`.track__items` without the player around them).
  *
  * @returns The rows in the order of the page.
  */
 function getTrackItems(): Element[] {
-  return Array.from(document.querySelectorAll('#playerTracks > .player__item'));
+  const items = Array.from(document.querySelectorAll('#playerTracks > .player__item'));
+
+  return items.length > 0 ? items : Array.from(document.querySelectorAll('.track__items, ol.tracks li.track'));
+}
+
+/**
+ * Reads the release date from the text of a page without JSON-LD, written the way of the country in its
+ * address: `Released on 9/27/19` in the USA, `Paru le 01/01/1981` or `1 juin 2009` in France.
+ *
+ * @returns The date as `YYYY-MM-DD`, or null when the page has none.
+ */
+function getPageDate(): string | null {
+  const text = getTextFromTag('.album-meta__item, #info .meta p span') ?? '';
+  const [, country, language] = unsafeWindow.location.pathname.match(/\/([a-z]{2})-([a-z]{2})\/album\//) ?? [];
+  const numbers = text.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/);
+
+  if (numbers) {
+    const [day, month] = country === 'us' ? [numbers[2], numbers[1]] : [numbers[1], numbers[2]];
+    // The store opened in 2007, but also sells what was released long before
+    const century = Number(numbers[3]) > 30 ? '19' : '20';
+    const year = numbers[3].length === 2 ? `${century}${numbers[3]}` : numbers[3];
+
+    return normalizeReleaseDate(`${day}/${month}/${year}`);
+  }
+
+  const words = text.match(/(\d{1,2})(?:er|\.)?\s+(?:de\s+)?(\p{L}+)\s+(?:de\s+)?(\d{4})/u);
+
+  if (words && language) {
+    const months = Array.from({ length: 12 }, (_value, index) => new Date(Date.UTC(2000, index, 1)).toLocaleString(language, { month: 'long', timeZone: 'UTC' }).toLowerCase());
+    const month = months.indexOf(words[2].toLowerCase()) + 1;
+
+    if (month > 0) {
+      return normalizeReleaseDate(`${words[1]}/${month}/${words[3]}`);
+    }
+  }
+
+  return normalizeReleaseDate(text);
 }
 
 /**
@@ -97,7 +135,11 @@ export const qobuz: StoreAdapter = {
   id: 'qobuz',
   test: matchUrls(
     'https://www.qobuz.com/*/album/*',
+    // The archived URL may have no scheme, so the wildcard takes it
+    'https://web.archive.org/web/*/*qobuz.com*/album/*',
   ),
+  // The calendar of the archive has the address of a release too
+  hasRelease: () => !isWebarchive() || getTrackItems().length > 0,
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },
@@ -125,20 +167,25 @@ export const qobuz: StoreAdapter = {
     }
 
     const data = getData();
-    const smallCover = getTextFromTag('.album-cover__image', null, 'src');
-    const albumCover = smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, '_max$1') || null;
+    const smallCover = getTextFromTag('.album-cover__image', null, 'src') ?? getTextFromTag('#product-cover-link img', null, 'data-src');
+    // The archive may hold only the size of the page
+    const albumCover = (isWebarchive() ? smallCover : smallCover?.replace(/_\d+(\.[a-z0-9]+)$/i, '_max$1')) || null;
     const albumExtraArtists: ArtistCredit[] = [];
-    const albumArtists = normalizeMainArtists(getTextFromTag('.album-meta__title .artist-name'), albumExtraArtists);
-    const albumTitle = normalizeAlbumTitle(getTextFromTag('.album-meta__title .album-title'), albumExtraArtists);
-    const albumLabel = getTextFromTag('.album-meta__item a[href*="/label/"]');
-    const albumReleased = data?.releaseDate || null;
+    const albumArtists = normalizeMainArtists(getTextFromTag('.album-meta__title .artist-name, .album-meta__artist, #info h2'), albumExtraArtists);
+    // Up to 2024 the heading could hold the artist too, but its tooltip is the title alone
+    const rawAlbumTitle = getTextFromTag('.album-meta__title .album-title') ?? getTextFromTag('h1.album-meta__title, #info h1', null, 'title');
+    const albumTitle = normalizeAlbumTitle(rawAlbumTitle, albumExtraArtists);
+    const albumLabel = getTextFromTag('.album-meta__item a[href*="/label/"], #info a[href*="/label/"]');
+    const albumReleased = data?.releaseDate || (isWebarchive() ? getPageDate() : null);
     const albumTracks = trackItems.map((track: Element, index: number) => {
       const artistRow = getTextFromTag('.track__item--artist', track);
       const trackPosition = `${index + 1}`;
       const trackExtraArtists: ArtistCredit[] = [];
       const trackArtists = artistRow ? normalizeArtists([artistRow], trackExtraArtists) : albumArtists;
-      const trackTitle = normalizeTitle(getTextFromTag('.track__item--name', track), trackExtraArtists);
-      const trackDuration = normalizeDuration(getTextFromTag('.track__item--duration', track));
+      const rawTrackTitle = getTextFromTag('.track__item--name, .track-title', track);
+      const trackTitle = normalizeTitle(rawTrackTitle, trackExtraArtists);
+      // The layout of 2016 - 2019 can hold the buttons of the row in the same element
+      const trackDuration = normalizeDuration(getTextFromTag('.track__item--duration, .duration', track)?.match(/\d+(?::\d+)+/)?.[0]);
 
       return {
         pos: trackPosition,
@@ -146,6 +193,7 @@ export const qobuz: StoreAdapter = {
         artists: trackArtists,
         title: trackTitle,
         duration: trackDuration,
+        isBonus: isBonusTrack(rawTrackTitle),
       };
     });
     const toKey = (name: string) => name.toLowerCase().replace(/^the /, '');
@@ -167,6 +215,7 @@ export const qobuz: StoreAdapter = {
       extraartists: albumExtraArtists,
       artists: albumArtists,
       title: albumTitle,
+      rawTitle: rawAlbumTitle,
       label: albumLabel,
       released: albumReleased,
       is24Bit: is24BitText(getTextFromTag('.album-meta .album-quality')),

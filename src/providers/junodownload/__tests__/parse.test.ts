@@ -19,7 +19,7 @@ function renderRelease(artist: string, rows: string): void {
     <div id="product-page-digi" itemscope itemtype="http://schema.org/MusicAlbum">
       <img class="product-image-for-modal" itemprop="image" src="${ARCHIVE}im_/https://imagescdn.junodownload.com/300/CS1-02A-MED.jpg" data-src-full="${ARCHIVE}/https://imagescdn.junodownload.com/full/CS1-02A-BIG.jpg"/>
       <h2 class="product-artist" itemprop="byArtist">${artist}</h2>
-      <h2 class="product-title"><a>Album Title</a></h2>
+      <h2 class="product-title"><a>Album Title (Remastered)</a></h2>
       <h3 class="product-label"><a>Label Name</a></h3>
       <div class="mb-3"><strong>Cat:</strong>&nbsp;CAT 001<br><strong>Released:</strong>&nbsp;<span itemprop="datePublished">21 October, 2025</span><br></div>
       ${rows}
@@ -47,7 +47,7 @@ describe('juno download provider', () => {
   });
 
   it('reads the release from the page, as the archive has no API', async () => {
-    renderRelease('<a>Artist One</a> feat <a>Artist Two</a>', createRow('Track - One (Someone remix)'));
+    renderRelease('<a>Artist One</a> feat <a>Artist Two</a>', createRow('Track - One (Someone remix) (Bonus Track)'));
 
     const result = await junodownload.parse();
 
@@ -55,6 +55,7 @@ describe('juno download provider', () => {
       thumb: `${ARCHIVE}im_/https://imagescdn.junodownload.com/300/CS1-02A-MED.jpg`,
       cover: `${ARCHIVE}/https://imagescdn.junodownload.com/full/CS1-02A-BIG.jpg`,
       title: 'Album Title',
+      rawTitle: 'Album Title (Remastered)',
       label: 'Label Name',
       number: 'CAT 001',
       released: '2025-10-21',
@@ -67,6 +68,7 @@ describe('juno download provider', () => {
         extraartists: [{ name: 'Someone', role: 'Remix' }],
         duration: '5:43',
         bpm: 125,
+        isBonus: true,
       }],
     });
   });
@@ -88,6 +90,43 @@ describe('juno download provider', () => {
     document.querySelector('.product-title')!.insertAdjacentHTML('beforeend', '<span class="tag-primary ml-3">EXCLUSIVE</span>');
 
     expect((await junodownload.parse()).title).toBe('Album Title');
+  });
+
+  it.each([
+    ['named in every title', 'Artist One - Track One', 'Artist One feat Artist Two - Track Two', [['Artist One', 'Track One'], ['Artist One', 'Track Two']]],
+    ['not named', 'Track One', 'Track Two - Part', [['Artist One', 'Track One'], ['Artist One', 'Track Two - Part']]],
+  ])('reads the layout used up to September 2013, the artist is %s', async (_case, first, second, tracks) => {
+    const createOldRow = (title: string): string => `
+      <div class="product_tracklist_records">
+        <div class="product_tracklist_heading_records_title"> ${title} </div>
+        <div class="product_tracklist_heading_records_length"> 02:51 </div>
+        <div class="product_tracklist_heading_records_mp3_192">$1.28</div>
+      </div>`;
+
+    document.body.innerHTML = `
+      <div id="product_image_front"><a href="full.jpg"><img src="${ARCHIVE}im_/http://cdn.images.juno.co.uk/150/CS1-02A.jpg"></a></div>
+      <div id="product_heading_artist"><a>ARTIST ONE</a>/<a>ARTIST TWO</a></div>
+      <div id="product_heading_title"><a>Album Title</a></div>
+      <div id="product_heading_label"><a>Label Name</a></div>
+      <div id="product_info_cat_no"> CAT 001 </div>
+      <div id="product_info_released_on"> 14 June, 2010 </div>
+      ${createOldRow(first)}${createOldRow(second)}`;
+
+    expect(junodownload.hasRelease?.()).toBe(true);
+
+    const result = await junodownload.parse();
+
+    expect(result).toMatchObject({
+      cover: `${ARCHIVE}im_/http://cdn.images.juno.co.uk/150/CS1-02A.jpg`,
+      title: 'Album Title',
+      label: 'Label Name',
+      number: 'CAT 001',
+      released: '2010-06-14',
+      artists: [{ name: 'Artist One' }, { name: 'Artist Two' }],
+    });
+    expect(result.tracks.map(({ artists, title }) => [artists[0].name, title])).toEqual(tracks);
+    expect(result.tracks[0].duration).toBe('2:51');
+    expect(result.tracks[0].bpm).toBeUndefined();
   });
 
   it('reads the table layout used before 2020', async () => {

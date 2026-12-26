@@ -1,9 +1,11 @@
 import type { ArtistCredit, StoreAdapter, TrackData } from '@/types';
-import { normalizeMainArtists } from '@/domain/normalizers/artists';
+import { LABEL_NAME_PATTERN, VARIOUS_ARTISTS } from '@/config';
+import { normalizeMainArtists, replaceCompilationArtist } from '@/domain/normalizers/artists';
 import { normalizeReleaseDate } from '@/domain/normalizers/date';
 import { normalizeDuration } from '@/domain/normalizers/duration';
 import { is24BitText } from '@/domain/normalizers/format';
-import { normalizeAlbumTitle, normalizeTitle, splitArtistTitle } from '@/domain/normalizers/titles';
+import { extractTextCredits } from '@/domain/normalizers/text-credits';
+import { normalizeAlbumTitle, splitArtistTitle } from '@/domain/normalizers/titles';
 import { getManyTextFromTags, getTextFromTag } from '@/utils/dom';
 import { escapeRegExp } from '@/utils/regex';
 import { cleanString } from '@/utils/string';
@@ -11,11 +13,25 @@ import { isWebarchive, matchUrls } from '@/utils/url';
 
 /** The release date line of the store, e.g. "released April 14, 2023"; archived pages may have the day first. */
 const RELEASE_DATE_PATTERN = /\brelease[sd]\s+((?:[a-z]+\s+\d{1,2},|\d{1,2}\s+[a-z]+)\s+\d{4})/i;
+/** The title of the release; the snapshots of 2011 have no `#name-section`. */
+const TITLE_SELECTOR = '#name-section .trackTitle, #trackInfoInner dl .trackTitle';
 /**
  * The archived home page of a band, which may show a release instead of the list of them.
  * The archive serves an address with and without the scheme.
  */
 const ARCHIVED_HOME_PATTERN = /^https:\/\/web\.archive\.org\/web\/[^/]+\/(?:https?:\/\/)?[^/?#]+\.bandcamp\.com(?::\d+)?\/?(?:[?#].*)?$/i;
+/** A catalog number without a space: "ABC001", "ABC-001", "ABC001LP". A year is none: "LIVE-2026". */
+const FUSED_NUMBER = '(?!VOL|PART|PT|DISC)[A-Z]{2,10}(?!-?(?:19|20)\\d{2}\\b)-?(?:0\\d{1,4}|[1-9]\\d{2,4})[A-Z]{0,3}';
+/** With a space only a zero in front tells a number, "ABC 001", from the words of a title: "TITLE 33". */
+const CATALOG_NUMBER = `${FUSED_NUMBER}|(?!(?:VOL|VOLUME|PART|PT|DISC|CD|LP|EP|MIX|TRACK|EPISODE|CHAPTER)\\b)[A-Z]{2,10} 0\\d{1,4}[A-Z]{0,3}`;
+/** A catalog number that is the whole title. */
+const NUMBER_TITLE_PATTERN = new RegExp(`^${FUSED_NUMBER}$`);
+/** A catalog number in front of the title: "[ABC001] Album Title", "ABC001 - Album Title". */
+const LEADING_NUMBER_PATTERN = new RegExp(`^(?:[[(](${CATALOG_NUMBER})[)\\]]\\s*(?:[-:|]\\s*)?|(${CATALOG_NUMBER})(?:\\s+[-|/]+|:)\\s+)(?=\\S)`);
+/** A catalog number after the title: "Album Title [ABC001]", "Album Title - ABC001". */
+const TRAILING_NUMBER_PATTERN = new RegExp(`(?<=\\S)(?:\\s*[[(](${CATALOG_NUMBER})[)\\]]|\\s+[-|/]+\\s+(${CATALOG_NUMBER}))$`);
+/** The name in front of the title of a release: "Artist Name - Album Title", "Artist Name: Album Title". */
+const TITLE_ARTIST_PATTERN = /^(\S(?:.*?\S)??)(?:\s+[-|]|:)\s+(?=\S)/;
 /** Matches the release and track pages. */
 const isReleaseUrl = matchUrls(
   'https://*.bandcamp.com/album/*',
@@ -121,6 +137,75 @@ function extractCatalogNumber(items: string[]): string | null {
   }
 
   return labelNumber;
+}
+
+/**
+ * Extracts the catalog number at the end of a line that names the label: `Label Name 2022 | ABC001`.
+ *
+ * @param items - Lines of the description and the credits.
+ * @param label - The label of the release.
+ * @returns The parsed catalog number or null.
+ */
+function extractLabelLineNumber(items: string[], label: string): string | null {
+  const labelLine = items.find(item => item.toLowerCase().includes(label.toLowerCase()) && TRAILING_NUMBER_PATTERN.test(item));
+  const match = labelLine?.match(TRAILING_NUMBER_PATTERN);
+
+  return match?.[1] || match?.[2] || null;
+}
+
+/**
+ * Cuts the artist of the page or "Various Artists" off the front of a release title.
+ *
+ * @param title - The title of the release.
+ * @param artist - The artist as the page names it.
+ * @returns The title without the name.
+ */
+function removeTitleArtist(title: string, artist: string | null): string {
+  const match = title.match(TITLE_ARTIST_PATTERN);
+
+  if (!match) {
+    return title;
+  }
+
+  const isPageArtist = match[1].toLowerCase() === artist?.toLowerCase();
+  const isVarious = VARIOUS_ARTISTS.some(pattern => match[1].search(pattern) !== -1);
+
+  return isPageArtist || isVarious ? title.slice(match[0].length) : title;
+}
+
+/**
+ * Separates the title of a release from the artist and the catalog number that stand next to it.
+ *
+ * @param rawTitle - The title as the page shows it.
+ * @param artist - The artist as the page names it.
+ * @returns The title and the catalog number, if the title has one.
+ */
+function splitReleaseTitle(rawTitle: string | null, artist: string | null): { title: string; number: string | null } {
+  const title = removeTitleArtist(rawTitle ?? '', artist);
+
+  if (NUMBER_TITLE_PATTERN.test(title)) {
+    return { title, number: title };
+  }
+
+  const match = title.match(LEADING_NUMBER_PATTERN) || title.match(TRAILING_NUMBER_PATTERN);
+
+  if (!match) {
+    return { title, number: null };
+  }
+
+  return { title: removeTitleArtist(title.replace(match[0], ''), artist), number: match[1] || match[2] };
+}
+
+/**
+ * Extracts the label name from the link "more from <label>" on a page of an artist of the label.
+ * The snapshots of about 2016 keep the name in its own element, later pages after a line break.
+ *
+ * @returns The label name or null when the page has no such link.
+ */
+function extractLinkedLabel(): string | null {
+  const [linkText] = getManyTextFromTags('.back-to-label-link .back-link-text', null, true);
+
+  return getTextFromTag('.back-to-label-link .back-to-label-name') || cleanString(linkText?.split('\n').slice(1).join(' '));
 }
 
 /**
@@ -240,7 +325,7 @@ function extractSingleTrackDuration(): string {
 export const bandcamp: StoreAdapter = {
   id: 'bandcamp',
   test: url => isReleaseUrl(url) || ARCHIVED_HOME_PATTERN.test(url),
-  hasRelease: () => document.querySelector('#name-section .trackTitle, #track_table .track_row_view') !== null,
+  hasRelease: () => document.querySelector(`${TITLE_SELECTOR}, #track_table .track_row_view`) !== null,
   supports: {
     formats: ['WAV', 'FLAC', 'AIFF', 'MP3'],
   },
@@ -254,33 +339,26 @@ export const bandcamp: StoreAdapter = {
     const albumExtraArtists: ArtistCredit[] = [];
     const about = getManyTextFromTags('.tralbum-about', null, true);
     const credits = getManyTextFromTags('.tralbum-credits', null, true);
-    const allCreditLines = [
-      ...about.flatMap(credit => credit.split(/\r?\n/)),
-      ...credits.flatMap(credit => credit.split(/\r?\n/)),
-    ];
+    // Before the credits of the text: a compiler named there would replace the artist of the page
+    const rawArtist = isWebarchive()
+      // Older snapshots expose the artist as schema.org microdata; newer snapshots mirror the
+      // live layout, so fall back to the same `#name-section` heading the live branch reads.
+      // The snapshots of 2011 have neither
+      ? getTextFromTag('[itemtype*="MusicGroup"] meta[itemprop="name"]', null, 'content') || getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type') || getTextFromTag('#trackInfoInner dl h3 > a:last-of-type')
+      : getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type') || getTextFromTag('#band-name-location .title');
+    const albumArtists = normalizeMainArtists(rawArtist, albumExtraArtists);
 
-    allCreditLines.forEach((line) => {
-      const trimmedLine = line.trim();
+    about.flatMap(text => text.split(/\r?\n/)).forEach(line => extractTextCredits(line, albumExtraArtists, true));
+    credits.flatMap(text => text.split(/\r?\n/)).forEach(line => extractTextCredits(line, albumExtraArtists));
 
-      if (trimmedLine) {
-        normalizeTitle(trimmedLine, albumExtraArtists);
-      }
-    });
-
-    const albumArtists = normalizeMainArtists(
-      isWebarchive()
-        // Older snapshots expose the artist as schema.org microdata; newer snapshots mirror the
-        // live layout, so fall back to the same `#name-section` heading the live branch reads
-        ? getTextFromTag('[itemtype*="MusicGroup"] meta[itemprop="name"]', null, 'content') || getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type')
-        : getTextFromTag('#name-section [itemprop="byArtist"]') || getTextFromTag('#name-section h3 > span:last-of-type') || getTextFromTag('#band-name-location .title'),
-      albumExtraArtists,
-    );
-    const rawTitle = getTextFromTag('#name-section .trackTitle');
-    const albumTitle = normalizeAlbumTitle(rawTitle, albumExtraArtists);
+    const { title: rawTitle, number: titleNumber } = splitReleaseTitle(getTextFromTag(TITLE_SELECTOR), rawArtist);
+    // A number in place of the title keeps its capitals
+    const isNumberTitle = rawTitle === titleNumber;
+    const albumTitle = isNumberTitle ? rawTitle : normalizeAlbumTitle(rawTitle, albumExtraArtists);
     let albumTracks: TrackData[] = Array.from(document.querySelectorAll('#track_table .track_row_view')).map((track, index) => {
       const trackPosition = `${index + 1}`;
       const trackExtraArtists: ArtistCredit[] = [];
-      const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(getTextFromTag('.title > span, .title > a', track), albumArtists, trackExtraArtists);
+      const { artists: trackArtists, title: trackTitle, bpm: trackBpm, isBonus } = splitArtistTitle(getTextFromTag('.title > span, .title > a', track), albumArtists, trackExtraArtists);
       const trackDuration = normalizeDuration(getTextFromTag('.time', track));
 
       return {
@@ -290,12 +368,13 @@ export const bandcamp: StoreAdapter = {
         title: trackTitle,
         duration: trackDuration,
         bpm: trackBpm,
+        isBonus,
       };
     });
 
     if (albumTracks.length === 0 && rawTitle) {
       const trackExtraArtists: ArtistCredit[] = [];
-      const { artists: trackArtists, title: trackTitle, bpm: trackBpm } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists);
+      const { artists: trackArtists, title: trackTitle, bpm: trackBpm, isBonus } = splitArtistTitle(rawTitle, albumArtists, trackExtraArtists);
       const trackDuration = extractSingleTrackDuration();
 
       albumTracks = [
@@ -303,19 +382,23 @@ export const bandcamp: StoreAdapter = {
           pos: '1',
           extraartists: trackExtraArtists,
           artists: trackArtists,
-          title: trackTitle,
+          title: isNumberTitle ? albumTitle : trackTitle,
           duration: trackDuration,
           bpm: trackBpm,
+          isBonus,
         },
       ];
     }
 
     const location = document.querySelector('#band-name-location');
-    let albumLabel = location ? getTextFromTag('.title', location) : null;
+    const accountName = location ? getTextFromTag('.title', location) : null;
+    // A label may have its page under the one of a shop
+    const isLabelAccount = accountName !== null && LABEL_NAME_PATTERN.test(accountName) && accountName.toLowerCase() !== rawArtist?.toLowerCase();
+    // On the page of an artist of a label the account name is the artist
+    let albumLabel = (isLabelAccount ? null : extractLinkedLabel()) || accountName;
     const aboutItems = about.flatMap(credit => credit.split(/\r?\n/).map(line => cleanString(line)).filter(Boolean) as string[]);
     const creditItems = credits.flatMap(credit => credit.split(/\r?\n/).map(line => cleanString(line)).filter(Boolean) as string[]);
     const combinedItems = [...aboutItems, ...creditItems];
-    const labelNumber = extractCatalogNumber(combinedItems);
 
     if (!albumLabel) {
       albumLabel = extractLabelName(combinedItems);
@@ -325,11 +408,12 @@ export const bandcamp: StoreAdapter = {
       albumLabel = getTextFromTag('[itemprop="publisher"]');
     }
 
+    const labelNumber = titleNumber || extractCatalogNumber(combinedItems) || (albumLabel ? extractLabelLineNumber(combinedItems, albumLabel) : null);
     const releaseText = isWebarchive()
       // Newer snapshots keep the "released ..." line in `.tralbum-credits` (matched first, since the
       // generic `.tralbumData` class also tags the dateless `.tralbum-about` block); older snapshots
-      // only carry `.tralbumData`, so keep it as the fallback
-      ? getTextFromTag('.tralbum-credits') || getTextFromTag('.tralbumData')
+      // only carry `.tralbumData`, where the description may come first, so prefer the one with the date line
+      ? getTextFromTag('.tralbum-credits') || getManyTextFromTags('.tralbumData').find(text => RELEASE_DATE_PATTERN.test(text)) || getTextFromTag('.tralbumData')
       : getTextFromTag('.tralbum-credits');
     // The credits may name other dates, e.g. of the recording
     let albumReleased = normalizeReleaseDate(releaseText?.match(RELEASE_DATE_PATTERN)?.[1] ?? releaseText);
@@ -352,8 +436,10 @@ export const bandcamp: StoreAdapter = {
       thumb: smallCover,
       cover: albumCover,
       extraartists: albumExtraArtists,
-      artists: albumArtists,
+      // The page of a label names it as the artist of a compilation
+      artists: replaceCompilationArtist(albumArtists, albumTracks),
       title: albumTitle,
+      rawTitle,
       label: albumLabel,
       number: labelNumber,
       released: albumReleased,
