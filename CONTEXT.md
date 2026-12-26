@@ -15,10 +15,10 @@ The top-level folders inside `src/`:
 - **`src/app/`** - userscript bootstrap and page-level orchestration. Composes the widget, inject button and SPA observer, injects the global and store styles and the SVG sprite. A second copy of the userscript on the same page does nothing.
 - **`src/libs/`** - reusable engines without domain knowledge: `network`, `storage`, `template`. Each could be extracted into a standalone package.
 - **`src/providers/`** - store adapters. Each provider directory is autonomous: it owns its scraping and parsing logic, optional CSS, optional local API types, and its tests. The registry (`src/providers/index.ts`) discovers per-provider CSS via `import.meta.glob`.
-- **`src/domain/`** - release-shape business logic: the `mapper` produces the Discogs payload, the `normalizers/` collection enforces formatting rules (artists, date, duration, format, label, titles).
+- **`src/domain/`** - release-shape business logic: the `mapper` produces the Discogs payload, the `normalizers/` collection enforces formatting rules (artists, date, duration, format, label, text credits, titles).
 - **`src/ui/`** - widget shell, inject button, custom select. Each component folder co-locates its `index.ts`, `template.html`, `styles.css`, types, and tests. The widget itself is split into per-concern controllers (theme, resize, header, about, loader, status, preview, submission).
 - **`src/assets/`** - static resources (`icons/*.svg`, `styles/*.css`).
-- **`src/config/`** - configuration constants (abbreviations, cleanup, countries, credits, distributors, formats, joiners, labels, etc.).
+- **`src/config/`** - configuration constants (abbreviations, cleanup, countries, credits, distributors, formats, joiners, labels, roles, etc.).
 - **`src/utils/`** - generic helpers (dom, object, regex, string, url).
 
 ### Layer dependencies
