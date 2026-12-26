@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Select } from '..';
 
 function createSelect(): HTMLSelectElement {
@@ -33,7 +33,16 @@ function getActiveValue(focused: HTMLElement): string | undefined {
   return document.getElementById(focused.getAttribute('aria-activedescendant') ?? '')?.dataset.value;
 }
 
+/** Sets a size happy-dom does not compute: it has no layout. */
+function setSize(element: HTMLElement, name: 'clientWidth' | 'offsetWidth', getSize: () => number): void {
+  Object.defineProperty(element, name, { configurable: true, get: getSize });
+}
+
 describe('select', () => {
+  beforeEach(() => {
+    setSize(document.documentElement, 'clientWidth', () => 1000);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
 
@@ -135,6 +144,110 @@ describe('select', () => {
 
     expect(container.classList.contains('is-upward')).toBe(upward);
     expect(list.style.maxHeight).toBe(maxHeight);
+  });
+
+  // The content of the area goes from 50 to 335: the scrollbar takes 15 of its 300
+  it.each([
+    ['at the trigger when it fits', { trigger: 60, width: 200, left: '', maxWidth: '' }],
+    ['more to the left near the right edge', { trigger: 250, width: 200, left: '-123px', maxWidth: '' }],
+    ['no wider than the area', { trigger: 250, width: 400, left: '-192px', maxWidth: '269px' }],
+  ])('puts the list %s', (_case, { trigger, width, left, maxWidth }) => {
+    createSelect();
+
+    const area = document.querySelector<HTMLElement>('body > div')!;
+    const container = document.querySelector<HTMLElement>('.discogs-submitter__select')!;
+    const list = document.querySelector<HTMLElement>('.discogs-submitter__select__list')!;
+
+    area.style.overflowY = 'auto';
+    vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 0, 300, 300));
+    setSize(area, 'clientWidth', () => 285);
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(trigger, 0, 100, 24));
+    setSize(list, 'offsetWidth', () => Math.min(width, Number.parseInt(list.style.maxWidth || '1000')));
+
+    getLabel().click();
+
+    expect(list.style.left).toBe(left);
+    expect(list.style.maxWidth).toBe(maxWidth);
+  });
+
+  it('is not limited by an area that does not cut off the absolute column around it', () => {
+    document.body.innerHTML = '<section style="position: static; overflow-y: auto"><div style="position: absolute; overflow-y: visible"><select><option>WAV</option></select></div></section>';
+    Select.init(document.querySelector('select')!);
+
+    const area = document.querySelector('section')!;
+    const list = document.querySelector<HTMLElement>('.discogs-submitter__select__list')!;
+
+    vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 300));
+    setSize(area, 'clientWidth', () => 100);
+    setSize(list, 'offsetWidth', () => 200);
+
+    getLabel().click();
+
+    expect(list.style.left).toBe('');
+    expect(list.style.maxWidth).toBe('');
+  });
+
+  describe('shared list', () => {
+    function toOptions(choices: string[]): string {
+      return choices.map(choice => `<option value="${choice}" selected>${choice}</option>`).join('');
+    }
+
+    function createShared(...choices: string[]): HTMLSelectElement {
+      document.body.innerHTML = `<div><select multiple>${toOptions(choices)}</select></div>`;
+
+      const select = document.querySelector('select')!;
+
+      Select.init(select, ['Artwork', 'Producer', 'Remix']);
+
+      return select;
+    }
+
+    function getItems(): { all: (string | undefined)[]; selected: (string | undefined)[] } {
+      const items = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+
+      return {
+        all: items.map(item => item.dataset.value),
+        selected: items.filter(item => item.classList.contains('is-selected')).map(item => item.dataset.value),
+      };
+    }
+
+    it('adds nothing to the page until it opens: a release has hundreds of these selects', () => {
+      createShared('Producer');
+
+      expect(getLabel().textContent).toContain('Producer');
+      expect(getItems().all).toEqual([]);
+    });
+
+    it.each([
+      ['the choices first', ['Remix', 'Producer'], ['Remix', 'Producer', 'Artwork'], ['Remix', 'Producer']],
+      ['a choice that the list does not have', ['Producer', 'Engineer'], ['Producer', 'Engineer', 'Artwork', 'Remix'], ['Producer', 'Engineer']],
+      ['nothing as chosen without a choice', [], ['Artwork', 'Producer', 'Remix'], []],
+    ])('shows %s', (_case, choices, all, selected) => {
+      const select = createShared(...choices);
+
+      getLabel().click();
+
+      expect(getItems()).toEqual({ all, selected });
+      expect(Array.from(select.selectedOptions, option => option.value)).toEqual(selected);
+    });
+
+    it('takes over a choice that the opened list does not have', () => {
+      const select = createShared('Producer');
+      const next = document.createElement('select');
+
+      getLabel().click();
+      document.body.click();
+
+      next.multiple = true;
+      next.innerHTML = toOptions(['Engineer']);
+      Select.sync(document.querySelector('.discogs-submitter__select')!, next);
+
+      expect(select.value).toBe('Engineer');
+      expect(getLabel().textContent).toContain('Engineer');
+
+      getLabel().click();
+      expect(getItems()).toEqual({ all: ['Engineer', 'Artwork', 'Producer', 'Remix'], selected: ['Engineer'] });
+    });
   });
 
   describe('keyboard', () => {
@@ -279,7 +392,7 @@ describe('select', () => {
       expect(find(search, '')).toHaveLength(5);
     });
 
-    it('chooses the first match on Enter and nothing without a match', () => {
+    it('chooses on Enter the match that starts with the query, else the first one, and nothing without a match', () => {
       const { select, search } = openCountries();
       const pressEnter = () => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
@@ -289,27 +402,32 @@ describe('select', () => {
 
       find(search, 'gui');
       pressEnter();
-      expect(select.value).toBe('Papua New Guinea');
+      expect(select.value).toBe('Guinea');
       expect(isOpen()).toBe(false);
+
+      getLabel().click();
+      find(search, 'new');
+      pressEnter();
+      expect(select.value).toBe('Papua New Guinea');
     });
 
     it('moves with the arrows over the matches only and leaves Space to the query', () => {
       const { select, search } = openCountries();
 
       find(search, 'gui');
-      expect(getActiveValue(search)).toBe('Papua New Guinea');
+      expect(getActiveValue(search)).toBe('Guinea');
       expect(press(search, ' ').defaultPrevented).toBe(false);
 
+      press(search, 'ArrowUp');
+      expect(getActiveValue(search)).toBe('Papua New Guinea');
+
+      press(search, 'ArrowDown');
       press(search, 'ArrowDown');
       expect(getActiveValue(search)).toBe('Guinea');
 
       press(search, 'ArrowUp');
-      press(search, 'ArrowUp');
-      expect(getActiveValue(search)).toBe('Papua New Guinea');
-
-      press(search, 'ArrowDown');
       press(search, 'Enter');
-      expect(select.value).toBe('Guinea');
+      expect(select.value).toBe('Papua New Guinea');
       expect(isOpen()).toBe(false);
     });
 

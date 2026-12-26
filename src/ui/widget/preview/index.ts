@@ -1,6 +1,6 @@
 import type { WidgetState } from '../types';
 import type { ArtistCredit, DiscogsPayload, ReleaseData, TrackData } from '@/types';
-import { DEFAULT_FILE_FORMAT, NO_CATALOG_NUMBER } from '@/config';
+import { CREDIT_ROLES, DEFAULT_FILE_FORMAT, NO_CATALOG_NUMBER } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
 import { get24BitFormats, getDefaultFormatText, resolveFormatText } from '@/domain/normalizers/format';
 import { Select } from '@/ui/select';
@@ -149,6 +149,8 @@ export class PreviewController {
       Select.init(getRequiredElement<HTMLSelectElement>(this.contentElement, selector));
     }
 
+    this.contentElement.querySelectorAll<HTMLSelectElement>('select.is-role').forEach(select => Select.init(select, CREDIT_ROLES));
+
     this.autosizeAll();
 
     this.hooks.onRendered(rawJsonString, countEmptyFields(this.state.editedData));
@@ -241,8 +243,7 @@ export class PreviewController {
       const target = event.target;
 
       if (target instanceof HTMLTextAreaElement && target.classList.contains('is-edit')) {
-        // A growing role takes the width of the name next to it, whose text then needs more lines
-        this.autosizeTextareas(target.closest('.discogs-submitter__results__field')?.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit') ?? []);
+        this.autosizeTextareas([target]);
       }
     });
 
@@ -340,7 +341,10 @@ export class PreviewController {
       this.render();
     }
     else if (target.classList.contains('is-edit') && this.state.editedData) {
-      const { value } = target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      // Discogs separates the roles of one credit with a comma
+      const value = target instanceof HTMLSelectElement && target.multiple
+        ? Array.from(target.options).filter(option => option.selected).map(option => option.value).join(', ')
+        : (target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
       const isBlank = target.classList.contains('is-check') && !value.trim();
 
       // Spaces alone leave a needed field empty
@@ -578,11 +582,23 @@ export class PreviewController {
     }
 
     const field = element.closest('.discogs-submitter__results__field')
-      ?.querySelector<HTMLElement>(`textarea[data-field="${element.dataset.field}"], [role="combobox"]`);
+      ?.querySelector<HTMLElement>(`.is-edit[data-field="${element.dataset.field}"]`);
 
     this.render();
+    this.focusField(field);
+  }
 
-    field?.focus();
+  /**
+   * Moves the focus to a field. A select is hidden inside its custom UI, whose trigger gets the focus.
+   *
+   * @param field - The field, if it was found.
+   */
+  private focusField(field?: HTMLElement | null): void {
+    const target = field instanceof HTMLSelectElement
+      ? field.parentElement?.querySelector<HTMLElement>('[role="combobox"]')
+      : field;
+
+    target?.focus();
   }
 
   /**
@@ -628,9 +644,10 @@ export class PreviewController {
 
     const entryPath = `${arrayPath}.${collection.length - 1}.`;
 
-    Array.from(this.contentElement.querySelectorAll<HTMLTextAreaElement>('textarea.is-edit'))
-      .find(textarea => resolvePath(textarea).startsWith(entryPath))
-      ?.focus();
+    this.focusField(
+      Array.from(this.contentElement.querySelectorAll<HTMLElement>('.is-edit'))
+        .find(field => resolvePath(field).startsWith(entryPath)),
+    );
   }
 
   /**

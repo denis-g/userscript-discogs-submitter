@@ -1,6 +1,7 @@
 import type { PreviewRenderOptions } from './types';
 import type { DiscogsPayloadData, ReleaseData } from '@/types';
 import { ALLOWED_COUNTRIES, NO_CATALOG_NUMBER, RELEASE_TYPES } from '@/config';
+import { splitRoles } from '@/domain/normalizers/artists';
 import { renderTemplate } from '@/libs/template';
 import template from './template.html?raw';
 
@@ -49,6 +50,7 @@ export function renderFragment(
     // Release-level credits (extraartists) from editedData
     rawExtraartists: (editedData.extraartists || []).map((credit, index) => ({
       ...credit,
+      _roles: splitRoles(credit.role),
       _index: index,
       _canRestore: canRestore(`extraartists.${index}.name`),
     })),
@@ -84,6 +86,7 @@ export function renderFragment(
         // Track-level credits from editedData
         trackExtraartists: (rawTrack?.extraartists || []).map((credit, creditIndex) => ({
           ...credit,
+          _roles: splitRoles(credit.role),
           _trackIndex: trackIndex,
           _index: creditIndex,
           _canRestore: canRestore(`tracks.${trackIndex}.extraartists.${creditIndex}.name`),

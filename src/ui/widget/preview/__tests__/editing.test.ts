@@ -585,16 +585,84 @@ describe('preview editing', () => {
     expect(submit().released).toBe('2024');
   });
 
-  it('fits the artist name again while the role next to it is typed', async () => {
-    await click('Add credit');
+  describe('role of a credit', () => {
+    /** The triggers of the role lists: the ones of the tracks first, then the ones of the release. */
+    function getRoles(): HTMLElement[] {
+      return Array.from(document.querySelectorAll<HTMLElement>('[role="combobox"][aria-label$="redit role"]'));
+    }
 
-    const [role] = getFields('extraartists.role');
-    const [name] = getFields('extraartists.name');
+    function getRoleNames(): string[] {
+      return getRoles().map(role => role.textContent!.trim());
+    }
 
-    Object.defineProperty(name, 'scrollHeight', { value: 45 });
-    role.dispatchEvent(new Event('input', { bubbles: true }));
+    function getOptions(role: HTMLElement): HTMLElement[] {
+      return Array.from(role.parentElement!.querySelectorAll<HTMLElement>('[role="option"]'));
+    }
 
-    expect(name.style.height).toBe('45px');
+    /** Checks the unchecked roles and unchecks the checked ones. */
+    async function toggle(role: HTMLElement, ...names: string[]): Promise<void> {
+      role.click();
+
+      for (const name of names) {
+        getOptions(role).find(option => option.dataset.value === name)!.click();
+
+        await settle();
+      }
+
+      role.click();
+    }
+
+    it('submits the roles chosen for a track and for the release and restores the parsed ones', async () => {
+      await openRelease(['One'], [['One']], ['Two']);
+      expect(getRoleNames()).toEqual(['Remix', 'Remix']);
+
+      await toggle(getRoles()[0], 'Remix', 'Producer');
+      await toggle(getRoles()[1], 'Remix', 'Mastered By');
+      expect(getRoleNames()).toEqual(['Producer', 'Mastered By']);
+
+      const { extraartists, tracks } = submit();
+
+      expect([tracks[0].extraartists[0].role, extraartists[0].role]).toEqual(['Producer', 'Mastered By']);
+
+      await click('Restore all original data');
+      expect(getRoleNames()).toEqual(['Remix', 'Remix']);
+    });
+
+    it('submits several roles of one credit, separated by a comma', async () => {
+      await openRelease(['One'], [['One']], ['Two']);
+      await toggle(getRoles()[1], 'Producer', 'Mastered By', 'Remix');
+
+      expect(submit().extraartists).toEqual([{ name: 'Two', role: 'Mastered By, Producer' }]);
+    });
+
+    it('starts without a role in an added credit, with the focus on its list', async () => {
+      await click('Add credit');
+
+      const [role] = getRoles();
+
+      expect(document.activeElement).toBe(role);
+      expect(submit().extraartists?.[0]?.role ?? '').toBe('');
+
+      role.click();
+      expect(getOptions(role).filter(option => option.getAttribute('aria-selected') === 'true')).toEqual([]);
+    });
+
+    it('moves the roles up with their artists when a credit is removed', async () => {
+      await openRelease(['One'], [['One']], ['Two', 'Three']);
+      await toggle(getRoles()[3], 'Remix', 'Producer');
+      await click('Remove credit');
+
+      expect(getValues('extraartists.name')).toEqual(['Three']);
+      expect(getRoleNames()).toEqual(['Remix', 'Remix', 'Producer']);
+    });
+
+    it('moves the focus from the restore button of a credit to the name, not to the role', async () => {
+      await openRelease(['One'], [['One']], ['Two']);
+      await edit('extraartists.name', 'New');
+      await restore('extraartists.name');
+
+      expect(document.activeElement).toBe(getFields('extraartists.name')[0]);
+    });
   });
 
   it('offers no restore for an untouched release', () => {

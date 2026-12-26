@@ -4,7 +4,7 @@ import { getRequiredElement } from '@/utils/dom';
 import templateItem from './template-item.html?raw';
 import template from './template.html?raw';
 
-/** The gap between the trigger and the open list in the styles, and the outline of the list. */
+/** The least distance of the open list from the edges of its area; covers the gap to the trigger in the styles. */
 const LIST_MARGIN_PX = 8;
 
 /**
@@ -26,6 +26,7 @@ function toSearchable(text: string): string {
  * The `aria-label` of the select names the custom UI. A `data-icon` attribute on every option (the id
  * of the icon without `ds-icon-`) turns the trigger into an icon button with the icon of the choice,
  * which grows into a column of icons.
+ * A long list that many selects share is passed to `Select.init`: each select gets it when it opens.
  *
  * @example
  * ```typescript
@@ -49,8 +50,8 @@ export class Select {
 
   private readonly container: HTMLElement;
   private readonly label: HTMLElement;
-  /** One element per option of the select, in the same order. */
-  private readonly items: HTMLElement[];
+  /** One element per option of the select, in the same order. A shared list gets them when it opens. */
+  private items: HTMLElement[] = [];
   private readonly search: HTMLInputElement | null;
   /** The text of the trigger; one with an icon has none. */
   private readonly placeholder: HTMLElement | null;
@@ -63,8 +64,9 @@ export class Select {
    * Builds the custom UI around the select. Use `Select.init`, which skips an enhanced one.
    *
    * @param select - The native select element to enhance.
+   * @param sharedValues - The values of a shared list; the select itself has only the options of its choice.
    */
-  constructor(private readonly select: HTMLSelectElement) {
+  constructor(private readonly select: HTMLSelectElement, private readonly sharedValues?: readonly string[]) {
     this.isMultiple = select.multiple;
     this.hasIcons = Boolean(select.options[0]?.dataset.icon);
     this.name = select.getAttribute('aria-label') ?? '';
@@ -89,7 +91,10 @@ export class Select {
     this.placeholder = this.container.querySelector('.discogs-submitter__select__placeholder');
     this.count = this.container.querySelector('.discogs-submitter__select__count');
     this.search = this.container.querySelector('.discogs-submitter__select__search');
-    this.items = this.renderItems();
+
+    if (!this.sharedValues) {
+      this.renderItems();
+    }
 
     // The original select stays inside the custom UI, hidden, and keeps the value
     select.setAttribute('hidden', 'true');
@@ -103,11 +108,48 @@ export class Select {
   }
 
   /**
-   * Renders the list item of every option.
+   * Gets the values of the chosen options.
    *
-   * @returns The items in the order of the options.
+   * @param select - The native select element.
+   * @returns The values in the order of the options.
    */
-  private renderItems(): HTMLElement[] {
+  private static getChoice(select: HTMLSelectElement): string[] {
+    return Array.from(select.options).filter(option => option.selected).map(option => option.value);
+  }
+
+  /**
+   * Gives the select the options of the shared list. The chosen ones go first, else they would be lost
+   * in a long list.
+   */
+  private fillSharedList(): void {
+    if (!this.sharedValues) {
+      return;
+    }
+
+    const choice = Select.getChoice(this.select);
+    const values = [...choice, ...this.sharedValues.filter(value => !choice.includes(value))];
+
+    this.select.replaceChildren(...values.map((name) => {
+      const option = document.createElement('option');
+
+      option.value = name;
+      option.text = name;
+
+      return option;
+    }));
+    Array.from(this.select.options).forEach((option) => {
+      option.selected = choice.includes(option.value);
+    });
+
+    getRequiredElement(this.container, '.discogs-submitter__select__options').replaceChildren();
+    this.renderItems();
+    this.refresh();
+  }
+
+  /**
+   * Renders the list item of every option, in the order of the options.
+   */
+  private renderItems(): void {
     const options = getRequiredElement(this.container, '.discogs-submitter__select__options');
 
     Array.from(this.select.options).forEach((option, index) => {
@@ -121,7 +163,8 @@ export class Select {
       }, options);
     });
 
-    return Array.from(options.querySelectorAll<HTMLElement>('.discogs-submitter__select__list__item'));
+    this.items = Array.from(options.querySelectorAll<HTMLElement>('.discogs-submitter__select__list__item'));
+    this.items.forEach((item, index) => item.addEventListener('click', () => this.selectOption(index)));
   }
 
   /**
@@ -140,20 +183,29 @@ export class Select {
   }
 
   /**
-   * Shows only the options with a word that starts with the query and marks the first of them,
-   * which Enter chooses.
+   * Shows only the options with a word that starts with the query and marks the one Enter chooses:
+   * the first that starts with the query itself ("Producer" before "Co-producer"), else the first shown.
    */
   private filter(): void {
     const query = toSearchable(this.search?.value ?? '');
-    const matches = this.items.filter((item, index) => {
-      const isMatch = toSearchable(this.select.options[index].text).includes(query);
+    let firstMatch: HTMLElement | undefined;
+    let bestMatch: HTMLElement | undefined;
 
-      item.hidden = !isMatch;
+    this.items.forEach((item, index) => {
+      const position = toSearchable(this.select.options[index].text).indexOf(query);
 
-      return isMatch;
+      item.hidden = position === -1;
+
+      if (position !== -1) {
+        firstMatch ??= item;
+      }
+
+      if (position === 0) {
+        bestMatch ??= item;
+      }
     });
 
-    this.setActive(query.trim() ? matches[0] : undefined);
+    this.setActive(query.trim() ? bestMatch ?? firstMatch : undefined);
   }
 
   /**
@@ -194,8 +246,8 @@ export class Select {
   }
 
   /**
-   * Shows the first selected option, or the placeholder, and the number of the further ones. A
-   * trigger with an icon has no text, so its name holds the choice.
+   * Shows the first selected option, or the placeholder, and the number of the further ones, which the
+   * tooltip names. A trigger with an icon has no text, so its name holds the choice.
    */
   private updateLabel(): void {
     const selectedOptions = Array.from(this.select.options).filter(option => option.selected);
@@ -216,15 +268,14 @@ export class Select {
 
     if (this.count) {
       this.count.textContent = selectedOptions.length > 1 ? `+${selectedOptions.length - 1}` : '';
+      this.label.title = selectedOptions.length > 1 ? selectedOptions.map(option => option.text).join(', ') : '';
     }
   }
 
   /**
-   * Wires the mouse and the keyboard to the trigger, the options and the search field.
+   * Wires the mouse and the keyboard to the trigger and the search field.
    */
   private bindEvents(): void {
-    this.items.forEach((item, index) => item.addEventListener('click', () => this.selectOption(index)));
-
     this.label.addEventListener('click', () => this.toggleDropdown());
 
     this.label.addEventListener('keydown', (event) => {
@@ -320,8 +371,10 @@ export class Select {
     this.isOpen = true;
     Select.opened = this;
 
-    this.placeList();
+    this.fillSharedList();
+    // The closed list is not displayed and has no size to place
     this.container.classList.add('is-open');
+    this.placeList();
     this.setListInert(false);
     this.label.setAttribute('aria-expanded', 'true');
 
@@ -333,30 +386,62 @@ export class Select {
   }
 
   /**
-   * Lets the list open upward when it does not fit below the trigger and there is more room above, and
-   * makes it no higher than that room: the areas around the select that scroll or hide their overflow
-   * would cut it off.
+   * Lets the list open upward when it does not fit below the trigger and there is more room above, moves
+   * it to the left when it does not fit on the right, and makes it no larger than the room: the areas
+   * around the select that scroll or hide their overflow would cut it off.
    */
   private placeList(): void {
     const list = getRequiredElement(this.container, '.discogs-submitter__select__list');
 
     this.container.classList.remove('is-upward');
+    list.style.left = '';
+    list.style.maxWidth = '';
     list.style.maxHeight = '';
 
     const trigger = this.container.getBoundingClientRect();
     let areaTop = 0;
     let areaBottom = window.innerHeight;
+    let areaLeft = 0;
+    let areaRight = document.documentElement.clientWidth;
+    let isAbsolute = false;
 
     for (let parent = this.container.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowY !== 'visible') {
+      const { overflowY, position } = getComputedStyle(parent);
+
+      // An area that an absolute element is not placed against does not cut it off
+      if (isAbsolute && position === 'static') {
+        continue;
+      }
+
+      isAbsolute = position === 'absolute';
+
+      if (overflowY !== 'visible') {
         const area = parent.getBoundingClientRect();
+        const contentLeft = area.left + parent.clientLeft;
 
         areaTop = Math.max(areaTop, area.top);
         areaBottom = Math.min(areaBottom, area.bottom);
+        areaLeft = Math.max(areaLeft, contentLeft);
+        // Without the scrollbar
+        areaRight = Math.min(areaRight, contentLeft + parent.clientWidth);
       }
     }
 
-    // `offsetTop`, unlike the position on the screen, does not count the transition of the closed list
+    // The width goes first: a narrower list wraps its options and gets higher
+    const roomAcross = areaRight - areaLeft - 2 * LIST_MARGIN_PX;
+
+    if (list.offsetWidth > roomAcross) {
+      list.style.maxWidth = `${Math.max(roomAcross, 0)}px`;
+    }
+
+    // The offsets, unlike the position on the screen, do not count the transition of the list
+    const listRight = trigger.left + this.container.clientLeft + list.offsetLeft + list.offsetWidth;
+    const excess = listRight - (areaRight - LIST_MARGIN_PX);
+
+    if (excess > 0) {
+      list.style.left = `${list.offsetLeft - excess}px`;
+    }
+
     const roomBelow = areaBottom - (trigger.top + this.container.clientTop + list.offsetTop) - LIST_MARGIN_PX;
     const roomAbove = trigger.top - areaTop - LIST_MARGIN_PX;
     const isUpward = list.offsetHeight > roomBelow && roomAbove > roomBelow;
@@ -452,10 +537,12 @@ export class Select {
    * Initializes the component on a select element. An already enhanced one is skipped.
    *
    * @param select - The native select element to enhance.
+   * @param sharedValues - The values of a long list that many selects share, for a multiple select whose
+   * markup has only the options of its choice, or none.
    */
-  public static init(select: HTMLSelectElement): void {
+  public static init(select: HTMLSelectElement, sharedValues?: readonly string[]): void {
     if (!select.parentNode || !Select.isEnhanced(select.parentNode)) {
-      void new Select(select);
+      void new Select(select, sharedValues);
     }
   }
 
@@ -483,7 +570,17 @@ export class Select {
       return;
     }
 
-    if (instance.isMultiple) {
+    if (instance.sharedValues) {
+      if (Select.getChoice(instance.select).join() === Select.getChoice(next).join()) {
+        return;
+      }
+
+      // The new choice may be missing in the list, which is filled again when it opens
+      instance.select.replaceChildren(...Array.from(next.options));
+      getRequiredElement(instance.container, '.discogs-submitter__select__options').replaceChildren();
+      instance.items = [];
+    }
+    else if (instance.isMultiple) {
       Array.from(instance.select.options).forEach((option, index) => {
         option.selected = next.options[index].selected;
       });

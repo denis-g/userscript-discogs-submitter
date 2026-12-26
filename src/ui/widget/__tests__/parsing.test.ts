@@ -121,6 +121,21 @@ describe('widget parsing', () => {
     expect(document.querySelector('.discogs-submitter__loader__icon')).not.toBeNull();
   });
 
+  it('credits an artist featured on a track only once', async () => {
+    const guest = { name: 'Artist Two', role: 'Featuring' };
+    const release = createRelease('Album Title');
+
+    release.extraartists = [guest];
+    release.tracks[0].extraartists = [guest];
+
+    widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => release });
+    await settle();
+
+    const names = [...document.querySelectorAll('textarea')].filter(({ value }) => value === 'Artist Two');
+
+    expect(names).toHaveLength(1);
+  });
+
   it('shows the logo and not the previous cover while a reopened release is parsed', async () => {
     const store: StoreAdapter = {
       id: 'test',
@@ -436,6 +451,20 @@ describe('widget parsing', () => {
     await retried.finish();
 
     expect(getStatus()?.classList.contains('is-success')).toBe(true);
+  });
+
+  it('selects the descriptions of the uncleaned title after the parse and after "Restore all"', async () => {
+    const getDescriptions = () => [...document.querySelector<HTMLSelectElement>('select.is-description')!.selectedOptions].map(({ value }) => value);
+    const release = { ...createRelease('Album Title'), rawTitle: 'Album Title (Remastered)' };
+
+    widget.open({ id: 'test', test: () => true, supports: { formats: ['WAV'] }, parse: async () => release });
+    await settle();
+
+    expect(getDescriptions()).toEqual(['Remastered']);
+
+    document.querySelector<HTMLElement>('.discogs-submitter__actions .is-danger')?.dispatchEvent(new Event('click'));
+
+    expect(getDescriptions()).toEqual(['Remastered']);
   });
 
   it('keeps the failure of a submission on screen when an edit empties a field, until "Restore all"', async () => {

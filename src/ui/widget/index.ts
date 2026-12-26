@@ -2,6 +2,7 @@ import type { WidgetState } from './types';
 import type { DockSide, StoreAdapter } from '@/types';
 import { DEFAULT_COUNTRY, DEFAULT_FILE_FORMAT, USERSCRIPT, VARIOUS_ARTIST_NAME } from '@/config';
 import { mapToPayload } from '@/domain/mapper';
+import { removeRepeatedGuests } from '@/domain/normalizers/artists';
 import { extractFormatFromTitle, get24BitFormats, getDefaultFormatText } from '@/domain/normalizers/format';
 import { isDistributor, normalizeLabel } from '@/domain/normalizers/label';
 import { loadSetting, saveSetting } from '@/libs/storage';
@@ -270,7 +271,7 @@ export class Widget {
    */
   private primeFormatDefaults(): void {
     this.state.selectedFormat = this.state.currentDigitalStore?.supports.formats[0] || DEFAULT_FILE_FORMAT;
-    this.state.selectedDescriptions = extractFormatFromTitle(this.state.originalData?.title);
+    this.state.selectedDescriptions = extractFormatFromTitle(this.state.originalData?.rawTitle || this.state.originalData?.title);
     this.state.formatText = getDefaultFormatText(
       this.state.selectedFormat,
       get24BitFormats(this.state.originalData, this.state.currentDigitalStore?.supports),
@@ -321,7 +322,7 @@ export class Widget {
     try {
       await store.beforeParse?.();
 
-      const data = await store.parse();
+      const data = removeRepeatedGuests(await store.parse());
 
       if (parseId !== this.parseId) {
         return;

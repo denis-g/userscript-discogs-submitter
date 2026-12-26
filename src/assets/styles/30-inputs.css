@@ -44,17 +44,14 @@
 }
 
 .discogs-submitter__select {
-  --min-width: 60px;
   --max-width: 160px;
   vertical-align: middle;
-  min-width: var(--min-width);
   max-width: var(--max-width);
   user-select: none;
 
   &.is-open {
     z-index: 2;
-    outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
-    border-color: rgba(var(--ds-palette-secondary-color), 1);
+    border-color: rgba(var(--ds-palette-secondary-color), 0.62);
     background: rgba(var(--ds-palette-primary-color), 1);
 
     .discogs-submitter__select__arrow {
@@ -62,14 +59,14 @@
     }
 
     .discogs-submitter__select__list {
-      transform: translateY(6px) scale(1);
-      visibility: visible;
+      display: block;
+      transform: translateY(4px);
       opacity: 1;
-      /* Visible at once: the search field cannot take the focus while the list is still hidden. */
-      transition:
-        opacity 0.3s ease,
-        transform 0.3s ease,
-        visibility 0s;
+
+      @starting-style {
+        transform: translateY(0);
+        opacity: 0;
+      }
     }
   }
 
@@ -77,20 +74,20 @@
   &.is-upward .discogs-submitter__select__list {
     top: auto;
     bottom: 100%;
-    transform: translateY(-10px) scale(0.9);
-    transform-origin: 0 100%;
   }
 
   &.is-upward.is-open .discogs-submitter__select__list {
-    transform: translateY(-6px) scale(1);
+    transform: translateY(-4px);
   }
 }
 
 .discogs-submitter__select__arrow {
+  /* The same size in every select: the text next to it gives way, not the arrow. */
+  flex: 0 0 auto;
   transition: var(--ds-transition);
   fill: currentColor;
-  width: 1em;
-  height: 1em;
+  width: 0.75em;
+  height: 0.75em;
 }
 
 .discogs-submitter__select__placeholder {
@@ -109,6 +106,10 @@
 .discogs-submitter__select__count {
   font-size: 9px;
   white-space: nowrap;
+  /* Its gap would make the select wider than one with a single choice. */
+  &:empty {
+    display: none;
+  }
 }
 
 .discogs-submitter__select__label {
@@ -121,33 +122,42 @@
 }
 
 .discogs-submitter__select__list {
+  /* Not only invisible: a closed list wider than its select would let the area around it scroll sideways. */
+  display: none;
   position: absolute;
   top: 100%;
-  left: -2px;
-  visibility: hidden;
+  left: -1px;
   z-index: 1;
-  min-width: calc(var(--min-width) + 4px);
-  max-width: calc(var(--max-width) + 4px);
-  max-height: 200px;
+  width: max-content;
+  min-width: max(140px, 100% + 2px);
+  max-width: 280px;
+  max-height: 240px;
   overflow-y: auto;
   /* The option chosen by the arrows must not stop under the sticky search field. */
-  scroll-padding-top: 2.5em;
+  scroll-padding: 3em 4px 4px;
   -webkit-overflow-scrolling: touch;
-  transform: translateY(10px) scale(0.9);
-  transform-origin: 0 0;
   opacity: 0;
-  /* Not the height: the script measures the list right after it resets its limit. */
+  /* Not the size: the script measures the list right after it resets its limits. */
   transition:
-    opacity 0.3s ease,
-    transform 0.3s ease,
-    visibility 0.3s ease;
-  outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
-  border: 1px solid rgba(var(--ds-palette-secondary-color), 1);
-  border-radius: calc(var(--ds-radius) / 4);
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    display 0.15s allow-discrete;
+  box-shadow: 0 6px 20px rgba(var(--ds-color-black), 0.2);
+  border: 1px solid rgba(var(--ds-palette-secondary-color), 0.18);
+  border-radius: calc(var(--ds-radius) / 2);
   background: rgba(var(--ds-palette-primary-color), 1);
-  scrollbar-color: rgba(var(--ds-palette-secondary-color), 0.5) transparent;
+  scrollbar-color: rgba(var(--ds-palette-secondary-color), 0.35) transparent;
   scrollbar-width: thin;
   color: rgba(var(--ds-palette-secondary-color), 1);
+
+  /* The search must not change the width of the list. */
+  &:has(> .discogs-submitter__select__search) {
+    width: 240px;
+  }
+}
+
+.discogs-submitter__select__options {
+  padding: 4px;
 }
 
 .discogs-submitter__select__search {
@@ -156,9 +166,9 @@
   z-index: 1;
   outline: none;
   border: 0;
-  border-bottom: 1px solid rgba(var(--ds-palette-secondary-color), 1);
+  border-bottom: 1px solid rgba(var(--ds-palette-secondary-color), 0.12);
   background: rgba(var(--ds-palette-primary-color), 1);
-  padding: 4px;
+  padding: 8px 12px;
   width: 100%;
   color: rgba(var(--ds-palette-secondary-color), 1);
   font-size: inherit;
@@ -174,31 +184,25 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: calc(var(--ds-gap) / 4);
-  transition: var(--ds-transition);
   cursor: pointer;
-  padding: 2px 4px;
+  border-radius: calc(var(--ds-radius) / 3);
+  padding: 4px 8px;
 
-  &:not(:last-child) {
-    border-bottom: 1px solid rgba(var(--ds-palette-secondary-color), 0.1);
+  &:is(:hover, .is-active) {
+    background: rgba(var(--ds-palette-secondary-color), 0.08);
   }
 
-  &:hover {
-    background: rgba(var(--ds-palette-secondary-color), 0.6);
-    color: rgba(var(--ds-palette-primary-color), 1);
-  }
-
+  /* The option Enter chooses. */
   &.is-active {
-    outline: 1px solid rgba(var(--ds-palette-secondary-color), 1);
+    outline: 1px solid rgba(var(--ds-palette-secondary-color), 0.62);
     outline-offset: -1px;
   }
 
   &.is-selected {
-    background: rgba(var(--ds-color-primary), 1);
-    color: rgba(var(--ds-palette-primary-color), 1);
+    background: rgba(var(--ds-color-primary), 0.16);
 
     &:hover {
-      background: rgba(var(--ds-palette-secondary-color), 0.6);
-      color: rgba(var(--ds-palette-primary-color), 1);
+      background: rgba(var(--ds-color-primary), 0.26);
     }
   }
 
@@ -226,7 +230,7 @@
     left: -1px;
     transform: scale(0.9);
     transform-origin: 50% 16px;
-    outline: none;
+    transition-duration: 0.3s;
     box-shadow: 0 4px 16px rgba(var(--ds-color-black), 0.25);
     border-color: rgba(var(--ds-palette-secondary-color), 0.35);
     border-radius: 17px;
@@ -239,6 +243,10 @@
 
   &.is-open .discogs-submitter__select__list {
     transform: none;
+
+    @starting-style {
+      transform: scale(0.9);
+    }
   }
 
   .discogs-submitter__select__options {
@@ -251,10 +259,25 @@
 
   .discogs-submitter__select__list__item {
     justify-content: center;
-    border: 0;
+    transition: var(--ds-transition);
     border-radius: 100%;
     padding: 0;
     height: 28px;
+
+    &.is-active {
+      outline-color: rgba(var(--ds-palette-secondary-color), 1);
+      background: transparent;
+    }
+
+    &.is-selected {
+      background: rgba(var(--ds-color-primary), 1);
+      color: rgba(var(--ds-palette-primary-color), 1);
+    }
+
+    &:hover {
+      background: rgba(var(--ds-palette-secondary-color), 0.6);
+      color: rgba(var(--ds-palette-primary-color), 1);
+    }
   }
 }
 
